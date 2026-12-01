@@ -69,7 +69,6 @@
         if (rec.cover) keep.cover = rec.cover;
         if (rec.kind) keep.kind = rec.kind;
         if (Array.isArray(rec.tags) && rec.tags.length) keep.tags = rec.tags.slice(0, 4);
-        if (rec.src) keep.src = String(rec.src);
         m.set(String(id), keep);
       }
     } catch {}
@@ -97,15 +96,12 @@
       rec.kind = meta.kind || (prev && prev.kind) || "video";
       const tags = Array.isArray(meta.tags) ? meta.tags : (prev && prev.tags) || [];
       rec.tags = tags.filter(Boolean).slice(0, 4).map((x) => String(x).slice(0, 16));
-      const src = (state && state.feed && state.feed.mode) || (prev && prev.src) || "";
-      if (src) rec.src = src;
     } else if (prev) {
       if (prev.title) rec.title = prev.title;
       if (prev.author) rec.author = prev.author;
       if (prev.cover) rec.cover = prev.cover;
       if (prev.kind) rec.kind = prev.kind;
       if (prev.tags) rec.tags = prev.tags;
-      if (prev.src) rec.src = prev.src;
     }
     progressStore.set(String(id), rec);
     const now = Date.now();
@@ -3954,10 +3950,6 @@
     renderStats();
     openModal("stats-modal");
   }
-  const SRC_LABELS = {
-    recommend: "推荐", following: "关注", discover: "精选", profile: "作者主页",
-    search: "搜索", live: "直播", collect: "收藏",
-  };
   function aggregateBy(list, keyFn) {
     const m = new Map();
     for (const e of list) {
@@ -4002,14 +3994,10 @@
       statCardHtml("进行中", fmtCount(cont), "可继续观看");
 
     if (breakdown) {
-      const authors = aggregateBy(list, (e) => [e.author]);
       const tags = aggregateBy(list, (e) => (Array.isArray(e.tags) ? e.tags : []));
-      const sources = aggregateBy(list, (e) => [SRC_LABELS[e.src] || ""]);
-      let html = "";
-      if (authors.length) html += `<div class="stats-sub-title">常看博主</div>${prefRowsHtml(authors, 6)}`;
-      if (tags.length) html += `<div class="stats-sub-title">常看话题</div>${prefRowsHtml(tags, 8)}`;
-      if (sources.length) html += `<div class="stats-sub-title">观看来源</div>${prefRowsHtml(sources, 6)}`;
-      breakdown.innerHTML = html || `<div class="stats-empty">多看几条，这里会显示你常看的博主和话题。</div>`;
+      breakdown.innerHTML = tags.length
+        ? prefRowsHtml(tags, 12)
+        : `<div class="stats-empty">多看几条，这里会按话题显示你常看哪类内容。</div>`;
     }
 
     const recent = list.filter((e) => e.at).sort((a, b) => b.at - a.at).slice(0, 8);

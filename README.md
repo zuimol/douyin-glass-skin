@@ -5,7 +5,7 @@
 
 <p>
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white" />
-  <img alt="version" src="https://img.shields.io/badge/version-5.15.40-2ea44f" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.15.41-2ea44f" />
   <img alt="platform" src="https://img.shields.io/badge/Chrome%20%2F%20Edge-120%2B-0f9d58" />
   <img alt="no build" src="https://img.shields.io/badge/install-load%20unpacked-6f42c1" />
 </p>
@@ -45,7 +45,7 @@
 - 作者主页与「我的」页：作品 / 喜欢 / 收藏 / 历史四个网格。
 - **收藏夹增删改移动**：新建、改名、删除收藏夹；收藏卡片一键移动到其他收藏夹。
 - **关注 / 粉丝列表**：数字可点，分页加载，列表内直接关注 / 取关。
-- **观看数据面板**：本机统计的看过内容、累计时长、看完比例、进行中数量；按**常看博主 / 常看话题 / 观看来源**分类统计各自条数与时长，并附最近观看列表。
+- **观看数据面板**：本机统计的看过内容、累计时长、看完比例、进行中数量；并按**话题标签**统计你常看哪类内容、每类看了多少条与多久，附最近观看列表。
 
 ### 设置
 - 只保留真正需要用户选择的偏好，内部优化（跳过推广 / 看过的视频、自动最高画质、同步播放记录等）一律常开、不露出。
