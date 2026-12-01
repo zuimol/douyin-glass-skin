@@ -2353,10 +2353,38 @@
         video.addEventListener("error", () => {
           const next = (slide._qualityIndex || 0) + 1;
           if (v.quality && next < v.quality.length) switchQuality(slide, next, { silent: true });
+          else refreshVideoSource(slide);
         });
       }
     }
     return video;
+  }
+
+  // 推荐流 / 长时间停留后播放地址可能过期，重新拉一次详情换新的地址再播
+  function refreshVideoSource(slide) {
+    const v = slide && slide._video;
+    if (!v || !v.id || v.live || v.kind === "images") return Promise.resolve(false);
+    const now = Date.now();
+    if (slide._srcRefreshAt && now - slide._srcRefreshAt < 8000) return Promise.resolve(false);
+    slide._srcRefreshAt = now;
+    return api(`/api/detail?id=${encodeURIComponent(v.id)}`).then((d) => {
+      const fv = d && d.video;
+      if (!fv || (!fv.play && !(fv.quality && fv.quality.length))) return false;
+      v.play = fv.play || v.play;
+      if (fv.quality && fv.quality.length) v.quality = fv.quality;
+      if (fv.width) v.width = fv.width;
+      if (fv.height) v.height = fv.height;
+      const video = slide.querySelector("video");
+      if (!video) return false;
+      slide._qualityIndex = 0;
+      slide._manualQuality = false;
+      const q = v.quality && v.quality[0];
+      video.src = (q && q.url) || v.play;
+      video.load();
+      try { video.play().catch(() => {}); } catch {}
+      applySmartFraming(slide, v, video);
+      return true;
+    }).catch(() => false);
   }
 
   // 横屏智能构图：横屏视频在竖屏舞台里右侧留出操作列通道，画面不再被头像/按钮压住
@@ -2406,6 +2434,8 @@
     }
     const video = ensureVideoSrc(slide);
     applySmartFraming(slide, v, video);
+    // 地址已失效（NETWORK_NO_SOURCE / error）时主动刷新一次播放地址
+    if (video && !v.live && (video.error || (video.networkState === 3 && video.readyState === 0))) refreshVideoSource(slide);
     setupDanmaku(slide, v);
     if (video) {
       video.muted = state.settings.muted;
@@ -2516,9 +2546,15 @@
     const next = Math.min(slides.length - 1, Math.max(0, cur + delta));
     if (next === cur) {
       if (delta > 0) {
-        if (state.feed.mode === "recommend") loadMoreRecommend();
-        else if (state.feed.mode === "following") loadMoreFollowing();
-        else toast("已经是最后一条了");
+        const before = slides.length;
+        let pending = null;
+        if (state.feed.mode === "recommend") pending = loadMoreRecommend();
+        else if (state.feed.mode === "following") pending = loadMoreFollowing();
+        else { toast("已经是最后一条了"); return; }
+        // 已经滑到末尾但下一批还没回来：等它加载完成后自动继续翻页
+        if (pending && pending.then) {
+          pending.then(() => { if (slides.length > before) goRelative(delta); }).catch(() => {});
+        }
       }
       return;
     }
