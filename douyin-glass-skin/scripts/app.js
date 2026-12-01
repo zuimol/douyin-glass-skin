@@ -62,7 +62,15 @@
       const raw = JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}") || {};
       for (const [id, rec] of Object.entries(raw)) {
         const t = Number(rec && rec.t), d = Number(rec && rec.d);
-        if (id && Number.isFinite(t) && Number.isFinite(d) && d > 0) m.set(String(id), { t, d, at: Number(rec.at) || 0 });
+        if (!id || !Number.isFinite(t) || !Number.isFinite(d) || d <= 0) continue;
+        const keep = { t, d, at: Number(rec.at) || 0 };
+        if (rec.title) keep.title = String(rec.title);
+        if (rec.author) keep.author = String(rec.author);
+        if (rec.cover) keep.cover = rec.cover;
+        if (rec.kind) keep.kind = rec.kind;
+        if (Array.isArray(rec.tags) && rec.tags.length) keep.tags = rec.tags.slice(0, 4);
+        if (rec.src) keep.src = String(rec.src);
+        m.set(String(id), keep);
       }
     } catch {}
     return m;
@@ -87,11 +95,17 @@
       rec.author = String((meta.author && meta.author.name) || (prev && prev.author) || "").slice(0, 40);
       rec.cover = meta.cover || (prev && prev.cover) || null;
       rec.kind = meta.kind || (prev && prev.kind) || "video";
+      const tags = Array.isArray(meta.tags) ? meta.tags : (prev && prev.tags) || [];
+      rec.tags = tags.filter(Boolean).slice(0, 4).map((x) => String(x).slice(0, 16));
+      const src = (state && state.feed && state.feed.mode) || (prev && prev.src) || "";
+      if (src) rec.src = src;
     } else if (prev) {
       if (prev.title) rec.title = prev.title;
       if (prev.author) rec.author = prev.author;
       if (prev.cover) rec.cover = prev.cover;
       if (prev.kind) rec.kind = prev.kind;
+      if (prev.tags) rec.tags = prev.tags;
+      if (prev.src) rec.src = prev.src;
     }
     progressStore.set(String(id), rec);
     const now = Date.now();
@@ -102,20 +116,6 @@
     progressStore.delete(String(id));
     saveProgressStore();
   }
-
-  // 稍后再看：本地队列（保留展示和播放所需的最小字段）
-  const WATCH_LATER_KEY = "dg-watch-later";
-  function loadWatchLater() {
-    try {
-      const arr = JSON.parse(localStorage.getItem(WATCH_LATER_KEY) || "[]");
-      return Array.isArray(arr) ? arr.filter((v) => v && v.id).slice(0, 100) : [];
-    } catch { return []; }
-  }
-  let watchLater = loadWatchLater();
-  function saveWatchLater() {
-    try { localStorage.setItem(WATCH_LATER_KEY, JSON.stringify(watchLater.slice(0, 100))); } catch {}
-  }
-  function inWatchLater(id) { return watchLater.some((v) => v.id === id); }
 
   const state = {
     view: "discover",
@@ -874,7 +874,7 @@
     const btn = $("#feed-back");
     if (!btn) return;
     const entered = slides[activeIndex] && slides[activeIndex].querySelector(".feed-stage.is-entered");
-    const fromGrid = state.feed.mode === "discover" || state.feed.mode === "profile" || state.feed.mode === "live" || state.feed.mode === "watchlater";
+    const fromGrid = state.feed.mode === "discover" || state.feed.mode === "profile" || state.feed.mode === "live";
     btn.classList.toggle("is-hidden", state.view !== "feed" || !fromGrid || !!entered);
     // 刷新只对推荐 / 关注流有意义；从精选、作者作品、直播间进来的流里不显示，避免点了没反应或串到推荐
     const refresh = $("#refresh-btn");
@@ -1718,7 +1718,6 @@
     if (v.live) return liveItemHtml(v, index);
     const liked = state.liked.has(v.id) || v.liked === true;
     const collected = state.collected.has(v.id);
-    const queued = inWatchLater(v.id);
     const followedAuthor = Number(v.author.followStatus || 0) > 0;
     const isImages = v.kind === "images";
     const fillUrl = v.cover || (v.images && v.images[0]) || "";
@@ -1795,7 +1794,6 @@
             <div class="rail-act"><button data-act="like" class="${liked ? "is-on" : ""}" title="点赞">${ICON("heart")}</button><span data-count="like">${fmtCount(v.stats.digg)}</span></div>
             <div class="rail-act"><button data-act="comment" title="评论">${ICON("message")}</button><span data-count="comment">${fmtCount(v.stats.comment)}</span></div>
             <div class="rail-act"><button data-act="collect" class="${collected ? "is-on" : ""}" title="收藏">${ICON("bookmark")}</button><span data-count="collect">${fmtCount(v.stats.collect + (collected ? 1 : 0))}</span></div>
-            <div class="rail-act"><button data-act="watch-later" class="${queued ? "is-on" : ""}" title="稍后再看">${ICON("clock")}</button><span>稍后</span></div>
             <div class="rail-act"><button data-act="share" title="复制链接">${ICON("share")}</button><span>分享</span></div>
             <div class="rail-act"><button data-act="dislike" title="不感兴趣">${ICON("eye-off")}</button><span>不感兴趣</span></div>
             <div class="rail-nav">
@@ -2693,125 +2691,6 @@
     const navMode = state.feed.mode === "recommend" ? "recommend" : state.feed.mode === "following" ? "following" : "discover";
     markNav(navMode);
     if (idx >= 0) { activeIndex = -1; activateSlide(idx); }
-  }
-
-  /* ---------------- 稍后再看 ---------------- */
-  function ensureWatchLaterShape(v) {
-    if (!v) return null;
-    return {
-      id: String(v.id),
-      kind: v.kind || "video",
-      awemeType: v.awemeType || 0,
-      desc: v.desc || "",
-      createTime: v.createTime || 0,
-      durationMs: v.durationMs || 0,
-      width: v.width || 0,
-      height: v.height || 0,
-      cover: v.cover || null,
-      images: Array.isArray(v.images) ? v.images : [],
-      play: v.play || null,
-      quality: Array.isArray(v.quality) ? v.quality : [],
-      author: v.author || null,
-      stats: v.stats || { digg: 0, comment: 0, share: 0, collect: 0, play: 0 },
-      tags: Array.isArray(v.tags) ? v.tags : [],
-      music: v.music || null,
-      live: false,
-      liked: !!v.liked,
-    };
-  }
-  function syncQueueUi() {
-    const badge = $("#queue-badge");
-    if (badge) {
-      badge.textContent = String(watchLater.length);
-      badge.classList.toggle("is-hidden", !watchLater.length);
-    }
-    const count = $("#queue-count");
-    if (count) count.textContent = `${watchLater.length} 条`;
-    if ($("#queue-drawer")?.classList.contains("is-open")) renderQueue();
-  }
-  function renderQueue() {
-    const body = $("#queue-body");
-    if (!body) return;
-    if (!watchLater.length) {
-      body.innerHTML = `<div class="queue-empty">还没有稍后再看的内容<br>在播放页点「稍后」即可加入</div>`;
-      return;
-    }
-    body.innerHTML = watchLater.map((v) => `
-      <div class="queue-item" data-queue-id="${escapeHtml(v.id)}">
-        ${v.cover ? `<img class="queue-thumb" src="${escapeHtml(v.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="queue-thumb"></span>`}
-        <div class="queue-copy"><b>${escapeHtml(v.desc || "无标题")}</b><span>${escapeHtml(v.author?.name || "未知作者")} · ${escapeHtml(v.kind === "images" ? "图文" : fmtDuration(v.durationMs))}</span></div>
-        <button class="icon-btn queue-remove" type="button" data-queue-remove="${escapeHtml(v.id)}" title="移出队列" aria-label="移出队列">${ICON("x")}</button>
-      </div>`).join("");
-  }
-  function openQueue() {
-    closeComments();
-    closeDescription();
-    renderQueue();
-    $("#queue-drawer")?.classList.add("is-open");
-    $("#queue-drawer")?.setAttribute("aria-hidden", "false");
-  }
-  function closeQueue() {
-    $("#queue-drawer")?.classList.remove("is-open");
-    $("#queue-drawer")?.setAttribute("aria-hidden", "true");
-  }
-  function toggleWatchLater(v) {
-    if (!v || !v.id) return;
-    const idx = watchLater.findIndex((x) => x.id === v.id);
-    if (idx >= 0) {
-      watchLater.splice(idx, 1);
-      toast("已移出稍后再看");
-    } else {
-      const item = ensureWatchLaterShape(v);
-      if (item) watchLater.unshift(item);
-      if (watchLater.length > 100) watchLater.length = 100;
-      toast("已加入稍后再看");
-    }
-    saveWatchLater();
-    syncQueueUi();
-  }
-  function removeWatchLater(id) {
-    const idx = watchLater.findIndex((v) => v.id === id);
-    if (idx < 0) return;
-    watchLater.splice(idx, 1);
-    saveWatchLater();
-    syncQueueUi();
-  }
-  function playQueueItem(id) {
-    const list = watchLater.slice();
-    const idx = list.findIndex((v) => v.id === id);
-    if (idx < 0) return;
-    closeQueue();
-    openFeed(list, idx, "watchlater", "discover");
-  }
-  function clearWatchLater() {
-    if (!watchLater.length) return;
-    watchLater = [];
-    saveWatchLater();
-    syncQueueUi();
-  }
-
-  /* ---------------- 快捷键面板 ---------------- */
-  const SHORTCUT_ROWS = [
-    ["空格 / K", "播放 / 暂停"],
-    ["J / L", "后退 / 前进 5 秒"],
-    ["↑ / ↓", "上一个 / 下一个视频"],
-    ["M", "静音"],
-    ["F", "全屏"],
-    ["H", "沉浸模式"],
-    ["Shift + 滚轮", "调节音量"],
-    ["双击画面", "点赞"],
-    ["/", "搜索"],
-    ["?", "快捷键说明"],
-    ["Esc", "返回 / 关闭"],
-  ];
-  function renderShortcuts() {
-    const box = $("#shortcut-list");
-    if (!box) return;
-    box.innerHTML = SHORTCUT_ROWS.map(([k, v]) => `<div class="shortcut-row"><span>${escapeHtml(v)}</span><kbd>${escapeHtml(k)}</kbd></div>`).join("");
-  }
-  function openShortcuts() {
-    renderShortcuts();
-    openModal("shortcuts-modal");
   }
 
   /* ---------------- 作者快捷关注 ---------------- */
@@ -4075,8 +3954,37 @@
     renderStats();
     openModal("stats-modal");
   }
+  const SRC_LABELS = {
+    recommend: "推荐", following: "关注", discover: "精选", profile: "作者主页",
+    search: "搜索", live: "直播", collect: "收藏",
+  };
+  function aggregateBy(list, keyFn) {
+    const m = new Map();
+    for (const e of list) {
+      const sec = Math.min(Number(e.t) || 0, Number(e.d) || 0);
+      for (const k of keyFn(e)) {
+        if (!k) continue;
+        const o = m.get(k) || { name: k, count: 0, sec: 0 };
+        o.count += 1;
+        o.sec += sec;
+        m.set(k, o);
+      }
+    }
+    return [...m.values()].sort((a, b) => b.sec - a.sec || b.count - a.count);
+  }
+  function prefRowsHtml(rows, limit) {
+    if (!rows.length) return "";
+    const top = rows.slice(0, limit);
+    const max = top[0].sec || top[0].count || 1;
+    return top.map((r) => {
+      const val = r.sec > 0 ? r.sec : r.count;
+      const pct = Math.max(4, Math.round((val / max) * 100));
+      return `<div class="stats-pref"><span class="stats-pref-name" title="${escapeHtml(r.name)}">${escapeHtml(r.name)}</span><i class="stats-bar"><i style="width:${pct}%"></i></i><em>${r.count} 条 · ${fmtWatchTime(r.sec)}</em></div>`;
+    }).join("");
+  }
   function renderStats() {
     const cards = $("#stats-cards");
+    const breakdown = $("#stats-breakdown");
     const recentBox = $("#stats-recent");
     if (!cards || !recentBox) return;
     const list = [...progressStore.entries()].map(([id, rec]) => ({ id, ...rec }));
@@ -4088,10 +3996,22 @@
     }
     const watched = Math.max(state.history.ids.size, list.length);
     cards.innerHTML =
-      statCardHtml("看过视频", fmtCount(watched), "本机记录") +
+      statCardHtml("看过内容", fmtCount(watched), "本机记录") +
       statCardHtml("累计时长", fmtWatchTime(totalSec), "已播放部分") +
       statCardHtml("看到结尾", fmtCount(done), list.length ? Math.round((done / list.length) * 100) + "%" : "—") +
       statCardHtml("进行中", fmtCount(cont), "可继续观看");
+
+    if (breakdown) {
+      const authors = aggregateBy(list, (e) => [e.author]);
+      const tags = aggregateBy(list, (e) => (Array.isArray(e.tags) ? e.tags : []));
+      const sources = aggregateBy(list, (e) => [SRC_LABELS[e.src] || ""]);
+      let html = "";
+      if (authors.length) html += `<div class="stats-sub-title">常看博主</div>${prefRowsHtml(authors, 6)}`;
+      if (tags.length) html += `<div class="stats-sub-title">常看话题</div>${prefRowsHtml(tags, 8)}`;
+      if (sources.length) html += `<div class="stats-sub-title">观看来源</div>${prefRowsHtml(sources, 6)}`;
+      breakdown.innerHTML = html || `<div class="stats-empty">多看几条，这里会显示你常看的博主和话题。</div>`;
+    }
+
     const recent = list.filter((e) => e.at).sort((a, b) => b.at - a.at).slice(0, 8);
     if (!recent.length) {
       recentBox.innerHTML = `<div class="stats-empty">还没有本地观看记录，去推荐里看几条吧。</div>`;
@@ -4099,9 +4019,10 @@
     }
     recentBox.innerHTML = recent.map((e) => {
       const pct = e.d ? Math.min(100, Math.round((e.t / e.d) * 100)) : 0;
+      const tag = e.tags && e.tags[0] ? ` · #${e.tags[0]}` : "";
       return `<button type="button" class="stats-row" data-stats-play="${escapeHtml(e.id)}">
         ${e.cover ? `<img class="stats-thumb" src="${escapeHtml(e.cover)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : `<span class="stats-thumb"></span>`}
-        <span class="stats-copy"><b>${escapeHtml(e.title || "无标题")}</b><span>${escapeHtml(e.author ? "@" + e.author : "未知作者")} · ${pct}%</span><i class="stats-bar"><i style="width:${pct}%"></i></i></span>
+        <span class="stats-copy"><b>${escapeHtml(e.title || "无标题")}</b><span>${escapeHtml(e.author ? "@" + e.author : "未知作者")}${escapeHtml(tag)} · ${pct}%</span><i class="stats-bar"><i style="width:${pct}%"></i></i></span>
       </button>`;
     }).join("");
   }
@@ -5248,12 +5169,6 @@
           openCollectPicker(v);
           return;
         }
-        if (act === "watch-later") {
-          toggleWatchLater(v);
-          const btn = actEl;
-          if (btn) btn.classList.toggle("is-on", inWatchLater(v.id));
-          return;
-        }
         if (act === "prev-video") { goRelative(-1); return; }
         if (act === "next-video") { goRelative(1); return; }
         if (act === "bare") { toggleBare(); return; }
@@ -5588,16 +5503,6 @@
     $("#share-copy").addEventListener("click", copyShareUrl);
     $("#share-system").addEventListener("click", systemShare);
 
-    $("#shortcuts-btn").addEventListener("click", openShortcuts);
-    $("#queue-btn").addEventListener("click", openQueue);
-    $("#queue-close").addEventListener("click", closeQueue);
-    $("#queue-clear").addEventListener("click", clearWatchLater);
-    $("#queue-body").addEventListener("click", (e) => {
-      const rm = e.target.closest("[data-queue-remove]");
-      if (rm) { e.stopPropagation(); removeWatchLater(rm.dataset.queueRemove); return; }
-      const item = e.target.closest("[data-queue-id]");
-      if (item) playQueueItem(item.dataset.queueId);
-    });
     $("#mini-player").addEventListener("click", (e) => {
       const act = e.target.closest("[data-mini]")?.dataset.mini;
       if (act === "expand") { expandMiniPlayer(); return; }
@@ -5682,7 +5587,6 @@
       const video = slide ? slide.querySelector("video") : null;
       wakeChrome();
       if (e.key === "/" && !typing) { e.preventDefault(); $("#search-input").focus(); return; }
-      if (e.key === "?" && !typing) { e.preventDefault(); openShortcuts(); return; }
       if (e.key === "Escape") {
         if (document.fullscreenElement) return; // 浏览器自行退出全屏
         if (root().classList.contains("is-bare")) { toggleBare(false); return; }
@@ -5835,7 +5739,6 @@
       }
     } catch {}
     bind();
-    syncQueueUi();
     renderPills();
     skeletons();
     if (state.settings.homeView === "recommend") {

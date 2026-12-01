@@ -96,8 +96,6 @@
     </form>
 
     <div class="top-actions">
-      <button class="icon-btn" id="shortcuts-btn" title="快捷键" aria-label="快捷键"><svg><use href="#i-keyboard"/></svg></button>
-      <button class="icon-btn queue-btn" id="queue-btn" title="稍后再看" aria-label="稍后再看"><svg><use href="#i-list"/></svg><span class="queue-badge is-hidden" id="queue-badge">0</span></button>
       <button class="icon-btn" id="stats-btn" title="观看数据" aria-label="观看数据"><svg><use href="#i-chart"/></svg></button>
       <button class="icon-btn" id="theme-btn" title="切换外观" aria-label="切换外观"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
       <button class="icon-btn" id="settings-btn" title="设置" aria-label="设置"><svg><use href="#i-settings"/></svg></button>
@@ -208,23 +206,6 @@
   </div>
 </aside>
 
-<aside class="queue-drawer" id="queue-drawer" aria-hidden="true">
-  <div class="comments-head">
-    <div>
-      <div class="eyebrow">UP NEXT</div>
-      <h3>稍后再看</h3>
-    </div>
-    <div class="comments-actions">
-      <button class="icon-btn" id="queue-close" aria-label="关闭稍后再看"><svg><use href="#i-x"/></svg></button>
-    </div>
-  </div>
-  <div class="queue-body" id="queue-body"></div>
-  <div class="queue-foot">
-    <span id="queue-count">0 条</span>
-    <button class="btn btn-ghost btn-sm" id="queue-clear" type="button">清空</button>
-  </div>
-</aside>
-
 <div class="modal-layer is-hidden" id="settings-modal">
   <div class="modal modal-wide">
     <button class="icon-btn modal-x" data-close="settings-modal"><svg><use href="#i-x"/></svg></button>
@@ -286,6 +267,8 @@
     <div class="eyebrow">INSIGHTS</div>
     <h2 class="modal-title">观看数据</h2>
     <div class="stats-cards" id="stats-cards"></div>
+    <div class="stats-section-title">内容偏好</div>
+    <div class="stats-breakdown" id="stats-breakdown"></div>
     <div class="stats-section-title">最近观看</div>
     <div class="stats-recent" id="stats-recent"></div>
   </div>
@@ -331,15 +314,6 @@
       <button class="btn btn-secondary btn-sm" id="dm-block-save" type="button">保存</button>
     </div>
     <p class="modal-text" id="dm-block-hint"></p>
-  </div>
-</div>
-
-<div class="modal-layer is-hidden" id="shortcuts-modal">
-  <div class="modal shortcuts-modal">
-    <button class="icon-btn modal-x" data-close="shortcuts-modal"><svg><use href="#i-x"/></svg></button>
-    <div class="eyebrow">KEYBOARD</div>
-    <h2 class="modal-title">快捷键</h2>
-    <div class="shortcut-list" id="shortcut-list"></div>
   </div>
 </div>
 
