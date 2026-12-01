@@ -5,7 +5,7 @@
 
 <p>
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white" />
-  <img alt="version" src="https://img.shields.io/badge/version-5.15.41-2ea44f" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.17.0-2ea44f" />
   <img alt="platform" src="https://img.shields.io/badge/Chrome%20%2F%20Edge-120%2B-0f9d58" />
   <img alt="no build" src="https://img.shields.io/badge/install-load%20unpacked-6f42c1" />
 </p>
@@ -34,10 +34,11 @@
 - **视频缩放可配置**：完整显示（默认，不裁切）/ 铺满裁切 / 横屏铺满。
 - 播放进度记忆、断点续播、`Shift + 滚轮` 直接调音量、双击画面点赞。
 - 观看进度热力条、卡片续播进度线、卡片悬停静音预览。
+- **宽屏环境光**（设置可关）、**进度条悬停时间提示**、长按画面 **2x 倍速**。
 
 ### 互动
 - 点赞 / 取消点赞（视频与评论）、关注 / 取关、收藏到指定收藏夹、不感兴趣并撤销。
-- 评论抽屉：分页加载、点赞、发送、回复、子回复。
+- 评论抽屉：分页加载、点赞、发送、回复、子回复；抽屉边缘可拖拽调宽并记忆。
 - **弹幕发送与屏蔽**：按当前播放时间发送弹幕；本地屏蔽词命中后不再滚动显示（未登录也能设置）。
 - 玻璃迷你播放器、直播轻量预览卡（点击后才内嵌官方直播间）。
 
@@ -50,6 +51,7 @@
 ### 设置
 - 只保留真正需要用户选择的偏好，内部优化（跳过推广 / 看过的视频、自动最高画质、同步播放记录等）一律常开、不露出。
 - 多选项使用**左中右分段滑块**，点一下即切换，不再使用下拉菜单。
+- 设置项支持**搜索**，改动过的项可**单项恢复默认**。
 - 深色 / 浅色 / 跟随系统三套外观，`性能模式` 降低模糊与动画。
 
 ## 界面预览

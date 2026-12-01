@@ -945,7 +945,7 @@
     const avatar = v.author.avatar || "";
     const tags = (v.tags || []).slice(0, 2).map((t) => `<span>#${escapeHtml(t)}</span>`).join("");
     return `
-      <article class="card${hero ? " is-hero" : ""}${pgPct > 1 && pgPct < 98 ? " is-resume" : ""}" data-id="${escapeHtml(v.id)}" data-index="${index}" style="animation-delay:${Math.min(index, 11) * 30}ms">
+      <article class="card${hero ? " is-hero" : ""}${pgPct > 1 && pgPct < 98 ? " is-resume" : ""}" data-id="${escapeHtml(v.id)}" data-index="${index}" tabindex="0" role="button" style="animation-delay:${Math.min(index, 11) * 30}ms">
         <div class="card-media">
           <img src="${escapeHtml(v.cover || "")}" alt="" loading="${index < 8 ? "eager" : "lazy"}" decoding="async" referrerpolicy="no-referrer" />
           ${!v.live && v.kind !== "images" && v.play ? `<video class="card-hover-video" muted loop playsinline preload="none" data-hover-src="${escapeHtml(v.play)}"></video>` : ""}
@@ -3454,17 +3454,23 @@
   // 设置页完全由 features.js 的 registry 驱动：新增开关只需改 registry。
   function settingRowHtml(f) {
     const value = state.settings[f.id];
+    const changed = JSON.stringify(value) !== JSON.stringify(f.def);
+    const resetBtn = changed
+      ? `<button class="setting-reset" type="button" data-reset-setting="${escapeHtml(f.id)}" title="恢复默认" aria-label="恢复默认">${ICON("refresh")}</button>`
+      : "";
     if (f.type === "select") {
       return `<div class="setting setting-wide">
         <span><b>${escapeHtml(f.label)}</b><i>${escapeHtml(f.desc || "")}</i></span>
         <div class="segmented" role="radiogroup" aria-label="${escapeHtml(f.label)}" data-setting-segmented="${escapeHtml(f.id)}">
           ${f.options.map((o) => `<button type="button" role="radio" class="seg-btn ${o.value === value ? "is-on" : ""}" data-setting-value="${escapeHtml(o.value)}" aria-checked="${o.value === value}">${escapeHtml(o.label)}</button>`).join("")}
         </div>
+        ${resetBtn}
       </div>`;
     }
     return `<label class="setting">
       <span><b>${escapeHtml(f.label)}</b><i>${escapeHtml(f.desc || "")}</i></span>
       <input type="checkbox" data-setting="${escapeHtml(f.id)}" ${value ? "checked" : ""} />
+      ${resetBtn}
     </label>`;
   }
 
@@ -3506,6 +3512,7 @@
   }
 
   let settingsTabGroup = "";
+  let settingsQuery = "";
   // 设置面板只展示用户真正需要选择的功能；预载、预取、跳过、同步等内部优化一律常开、不露出
   function visibleFeatures() {
     return FEATURES ? FEATURES.list.filter((f) => !f.hidden) : [];
@@ -3530,11 +3537,17 @@
   function renderSettingsList() {
     const box = $("#settings-list");
     if (!box || !FEATURES) return;
-    const groups = settingsGroups();
-    if (!settingsTabGroup || !groups.includes(settingsTabGroup)) settingsTabGroup = groups[0] || "";
-    renderSettingsTabs();
-    const items = visibleFeatures().filter((f) => f.group === settingsTabGroup);
-    box.innerHTML = items.map(settingRowHtml).join("");
+    const q = settingsQuery.trim().toLowerCase();
+    let items;
+    if (q) {
+      items = visibleFeatures().filter((f) => (`${f.label} ${f.desc || ""} ${f.group}`).toLowerCase().includes(q));
+    } else {
+      const groups = settingsGroups();
+      if (!settingsTabGroup || !groups.includes(settingsTabGroup)) settingsTabGroup = groups[0] || "";
+      renderSettingsTabs();
+      items = visibleFeatures().filter((f) => f.group === settingsTabGroup);
+    }
+    box.innerHTML = items.length ? items.map(settingRowHtml).join("") : `<div class="settings-empty">没有匹配的设置</div>`;
     const foot = $(".modal-foot");
     if (foot && APP_VERSION) {
       foot.innerHTML = `<b>v${escapeHtml(APP_VERSION)}</b>`;
@@ -5393,6 +5406,30 @@
     });
     $("#feed-scroll").addEventListener("pointerleave", hideSeekTips);
 
+    // 评论 / 简介抽屉拖拽调宽（记忆宽度）
+    let drawerResize = null;
+    root().addEventListener("pointerdown", (e) => {
+      const h = e.target.closest("[data-resize-drawer]");
+      if (!h) return;
+      drawerResize = { pointerId: e.pointerId };
+      try { h.setPointerCapture(e.pointerId); } catch {}
+      e.preventDefault();
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!drawerResize) return;
+      const maxW = Math.min(920, Math.max(420, window.innerWidth - 360));
+      const w = Math.min(maxW, Math.max(360, window.innerWidth - e.clientX));
+      root().style.setProperty("--dg-comments-w", Math.round(w) + "px");
+    });
+    window.addEventListener("pointerup", () => {
+      if (!drawerResize) return;
+      drawerResize = null;
+      try {
+        const w = parseFloat(getComputedStyle(root()).getPropertyValue("--dg-comments-w"));
+        if (Number.isFinite(w) && w > 0) localStorage.setItem("dg-comments-w", String(Math.round(w)));
+      } catch {}
+    });
+
     // Shift + 滚轮：在当前视频上直接调音量
     $("#feed-scroll").addEventListener("wheel", (e) => {
       if (!e.shiftKey) return;
@@ -5430,6 +5467,43 @@
       if (!btn) return;
       if (!(v.liked || state.liked.has(v.id))) toggleLike(v, btn, slide);
       burstHeart(e.clientX, e.clientY);
+    });
+
+    // 长按画面 2x 倍速，松开恢复
+    let speedHold = null;
+    const clearSpeedHold = () => {
+      if (!speedHold) return;
+      if (speedHold.timer) clearTimeout(speedHold.timer);
+      if (speedHold.active && speedHold.slide) {
+        const vid = speedHold.slide.querySelector("video");
+        if (vid) vid.playbackRate = Number(state.settings.rate) || 1;
+        speedHold.slide.querySelector(".feed-stage")?.classList.remove("is-speedup");
+      }
+      speedHold = null;
+    };
+    $("#feed-scroll").addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.target.closest("[data-act], .feed-rail, .feed-controls, .feed-info, .progress, .feed-danmaku, .comments, .feed-back, .live-ctl, .big-play")) return;
+      const slide = e.target.closest(".feed-item");
+      const v = slide && slide._video;
+      const vid = slide && slide.querySelector("video");
+      if (!slide || !v || !vid || v.live || v.kind === "images") return;
+      speedHold = { timer: setTimeout(() => {
+        if (!speedHold) return;
+        speedHold.active = true;
+        speedHold.slide = slide;
+        vid.playbackRate = 2;
+        slide.querySelector(".feed-stage")?.classList.add("is-speedup");
+      }, 350) };
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => window.addEventListener(ev, clearSpeedHold, { passive: true }));
+
+    // 卡片键盘可达性：Enter / 空格 打开
+    $("#grid").addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.classList && e.target.classList.contains("card")) {
+        e.preventDefault();
+        e.target.click();
+      }
     });
 
     // 指针活动时唤出隐藏的界面
@@ -5518,11 +5592,27 @@
     });
     $("#theme-btn").addEventListener("click", toggleTheme);
     $("#settings-btn").addEventListener("click", () => {
+      settingsQuery = "";
+      const si = $("#settings-search");
+      if (si) si.value = "";
       renderSettingsList();
       applySettingsUI();
       openModal("settings-modal");
     });
+    $("#settings-search").addEventListener("input", (e) => {
+      settingsQuery = e.target.value || "";
+      renderSettingsList();
+      applySettingsUI();
+    });
     $("#settings-modal").addEventListener("click", (e) => {
+      const rb = e.target.closest("[data-reset-setting]");
+      if (rb) {
+        e.preventDefault();
+        e.stopPropagation();
+        const f = FEATURES && FEATURES.byId ? FEATURES.byId(rb.dataset.resetSetting) : null;
+        if (f) { updateSetting(f.id, f.def); renderSettingsList(); applySettingsUI(); }
+        return;
+      }
       const tab = e.target.closest("[data-settings-tab]");
       if (tab) {
         settingsTabGroup = tab.dataset.settingsTab;
@@ -5735,6 +5825,10 @@
   function boot() {
     loadSettings();
     applyFeatureSettings();
+    try {
+      const w = Number(localStorage.getItem("dg-comments-w"));
+      if (Number.isFinite(w) && w >= 360 && root()) root().style.setProperty("--dg-comments-w", Math.round(w) + "px");
+    } catch {}
     applySettingsUI();
     paintVersion();
     try {

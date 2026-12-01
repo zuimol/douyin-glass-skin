@@ -2670,3 +2670,63 @@ input[type="checkbox"]:checked::after { transform: translateX(16px); background:
   object-fit: cover;
   object-position: center center;
 }
+
+/* ---------------- 设置搜索 / 单项重置 / 抽屉调宽 / 长按倍速 / 可达性 ---------------- */
+.settings-search {
+  width: 100%;
+  margin: 2px 0 8px;
+  padding: 8px 12px;
+  border-radius: var(--dg-radius-btn);
+  border: 1px solid var(--dg-border);
+  background: color-mix(in srgb, #fff 5%, transparent);
+  color: var(--dg-foreground);
+  font-size: var(--dg-text-md);
+}
+.settings-search:focus { outline: none; border-color: var(--dg-primary); box-shadow: var(--dg-glow-sm); }
+.settings-search::placeholder { color: var(--dg-faint-foreground); }
+.dg-root[data-theme="light"] .settings-search { background: rgba(16, 18, 24, 0.05); }
+.settings-empty { padding: 40px 8px; text-align: center; color: var(--dg-muted-foreground); font-size: var(--dg-text-md); }
+
+.setting { position: relative; }
+.setting-reset {
+  flex: none; width: 26px; height: 26px; display: grid; place-items: center;
+  border-radius: var(--dg-radius-sm); color: var(--dg-faint-foreground);
+  background: transparent; border: 1px solid transparent; opacity: 0.85;
+  transition: background 0.15s var(--dg-ease-out), color 0.15s var(--dg-ease-out);
+}
+.setting-reset:hover { color: var(--dg-foreground); background: var(--dg-card-hover); border-color: var(--dg-border); }
+.setting-reset svg { width: 14px; height: 14px; }
+
+.comments-resizer { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 6; }
+.comments-resizer::after {
+  content: ""; position: absolute; left: 2px; top: 50%; transform: translateY(-50%);
+  width: 3px; height: 36px; border-radius: var(--dg-radius-pill);
+  background: color-mix(in srgb, #fff 20%, transparent);
+  opacity: 0; transition: opacity 0.15s var(--dg-ease-out);
+}
+.comments-resizer:hover::after { opacity: 1; }
+
+.feed-stage.is-speedup::after {
+  content: "2× 快进"; position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  padding: 4px 10px; border-radius: var(--dg-radius-pill);
+  background: rgba(0, 0, 0, 0.6); border: 1px solid var(--dg-border-strong);
+  color: #fff; font-family: var(--dg-mono); font-size: var(--dg-text-xs);
+  z-index: 6; pointer-events: none;
+}
+
+.dg-root button:focus-visible,
+.dg-root a:focus-visible,
+.dg-root [role="button"]:focus-visible,
+.dg-root .card:focus-visible { outline: 2px solid var(--dg-primary); outline-offset: 2px; border-radius: 4px; }
+
+/* 性能模式：关闭昂贵的背景模糊 */
+.dg-root.is-lite .topbar,
+.dg-root.is-lite .comments,
+.dg-root.is-lite .modal,
+.dg-root.is-lite .search-sug,
+.dg-root.is-lite .vc-pop,
+.dg-root.is-lite .toast,
+.dg-root.is-lite .dislike-undo {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
