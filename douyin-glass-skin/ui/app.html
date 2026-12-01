@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>抖音</title>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" width="0" height="0">
+  <defs>
+    <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.1 5-5 2.1 2.1-5z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 9 5 3-5 3z"/></symbol>
+    <symbol id="i-triangle" viewBox="0 0 48 48"><path d="M16.5 37.2 L16.5 12.2 C16.5 9.9 17.9 8.8 20 10 L40.2 23 C42.6 24.4 42.6 27.6 40.2 29 L16.5 41.6"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.88.34l-.06.06A2 2 0 1 1 4.17 16.9l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.88l-.06-.06A2 2 0 1 1 7.07 4.1l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M20.8 5.6a5.5 5.5 0 0 0-7.8 0L12 6.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 22l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></symbol>
+    <symbol id="i-message" viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.6 9.6 0 0 1-2.8-.4L4 21l1.5-4.6A8.4 8.4 0 1 1 21 11.5z"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M19 21l-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="m17 9 5 6M22 9l-5 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9z"/></symbol>
+    <symbol id="i-login" viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 9V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3"/></symbol>
+    <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+    <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-live" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="m8 3 4 3 4-3"/><circle cx="12" cy="13" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A10.6 10.6 0 0 1 12 5c6.5 0 10 7 10 7a18 18 0 0 1-3.2 4.2M6.6 6.7C3.6 8.6 2 12 2 12s3.5 7 10 7c1.6 0 3-.4 4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-douyin" viewBox="0 0 24 24"><path d="M15 3v9.2a4.8 4.8 0 1 1-4.8-4.8"/><path d="M15 6.2c1.2 1.7 3 2.7 5 2.9"/></symbol>
+    <symbol id="i-glass-d" viewBox="0 0 256 256">
+      <rect width="256" height="256" rx="60" fill="#f5f6fb"/>
+      <rect x="1.5" y="1.5" width="253" height="253" rx="58.5" fill="none" stroke="#0b0b0f" stroke-opacity="0.08" stroke-width="3"/>
+      <rect x="52" y="52" width="176" height="176" rx="40" fill="#25f4ee"/>
+      <g transform="translate(-12,-12)">
+        <path d="M72 40 H120 A88 88 0 0 1 120 216 H72 A32 32 0 0 1 40 184 V72 A32 32 0 0 1 72 40 Z" fill="#0b0b0f"/>
+        <circle cx="128" cy="128" r="44" fill="#fe2c55"/>
+      </g>
+    </symbol>
+    <symbol id="i-maximize" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></symbol>
+    <symbol id="i-theater" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M4.2 8.8h15.6M4.2 15.2h15.6"/></symbol>
+<symbol id="i-danmaku" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h10M7 14h6"/></symbol>
+    <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"/></symbol>
+    <symbol id="i-pip" viewBox="0 0 24 24"><path d="M21 9V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5"/><rect x="13" y="12" width="8" height="7" rx="2"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.1 5.1l1.6 1.6M17.3 17.3l1.6 1.6M18.9 5.1l-1.6 1.6M6.7 17.3l-1.6 1.6"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1.2" fill="currentColor"/><circle cx="4" cy="12" r="1.2" fill="currentColor"/><circle cx="4" cy="18" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  </defs>
+</svg>
+
+<div class="bg-aurora" aria-hidden="true"><i class="a1"></i><i class="a2"></i></div>
+<div class="spotlight" id="spotlight" aria-hidden="true"></div>
+
+<div class="shell">
+  <header class="topbar">
+    <a class="brand brand-inline" href="#" data-nav="discover">
+      <span class="brand-mark"><svg><use href="#i-glass-d"/></svg></span>
+      <span class="brand-text"><b>抖音</b><i></i></span>
+    </a>
+
+    <nav class="nav nav-top" id="nav">
+      <button class="nav-item is-active" data-nav="discover" title="精选">
+        <svg><use href="#i-compass"/></svg><span>精选</span>
+      </button>
+      <button class="nav-item" data-nav="recommend" title="推荐">
+        <svg><use href="#i-play"/></svg><span>推荐</span>
+      </button>
+      <button class="nav-item" data-nav="following" title="关注">
+        <svg><use href="#i-users"/></svg><span>关注</span>
+      </button>
+      <button class="nav-item" data-nav="profile" title="我的">
+        <svg><use href="#i-user"/></svg><span>我的</span>
+      </button>
+      <button class="nav-item" data-nav="live" title="直播">
+        <svg><use href="#i-live"/></svg><span>直播</span>
+      </button>
+    </nav>
+
+    <form class="search" id="search-form" role="search">
+      <svg class="search-icon"><use href="#i-search"/></svg>
+      <input id="search-input" type="search" placeholder="搜索视频、话题或用户" autocomplete="off" spellcheck="false" />
+      <div class="search-sug is-hidden" id="search-sug" role="listbox" aria-label="搜索建议"></div>
+    </form>
+
+    <div class="top-actions">
+      <button class="icon-btn" id="shortcuts-btn" title="快捷键" aria-label="快捷键"><svg><use href="#i-keyboard"/></svg></button>
+      <button class="icon-btn queue-btn" id="queue-btn" title="稍后再看" aria-label="稍后再看"><svg><use href="#i-list"/></svg><span class="queue-badge is-hidden" id="queue-badge">0</span></button>
+      <button class="icon-btn" id="stats-btn" title="观看数据" aria-label="观看数据"><svg><use href="#i-chart"/></svg></button>
+      <button class="icon-btn" id="theme-btn" title="切换外观" aria-label="切换外观"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button class="icon-btn" id="settings-btn" title="设置" aria-label="设置"><svg><use href="#i-settings"/></svg></button>
+      <button class="icon-btn" id="refresh-btn" title="刷新当前页" aria-label="刷新"><svg><use href="#i-refresh"/></svg></button>
+      <div id="user-slot" class="user-slot">
+        <button class="btn btn-primary" id="login-btn" data-action="login"><svg><use href="#i-login"/></svg>登录</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="main" id="main">
+    <section class="view" id="view-discover">
+      <div class="page-head">
+        <div class="page-head-copy">
+          <div class="eyebrow"><span class="breath-dot"></span>DISCOVER · 精选</div>
+          <h1 class="page-title">今天，看点好的</h1>
+        </div>
+        <div class="head-meta" id="head-meta"></div>
+      </div>
+      <div class="pills" id="tag-pills"></div>
+      <div class="search-tabs is-hidden" id="search-tabs">
+        <button class="search-tab is-active" data-search-tab="video" type="button">视频</button>
+        <button class="search-tab" data-search-tab="user" type="button">用户</button>
+      </div>
+      <div class="grid" id="grid" aria-busy="true"></div>
+      <div class="user-grid is-hidden" id="user-grid"></div>
+      <div class="load-more" id="load-more"><span class="loader"><svg><use href="#i-loader"/></svg></span><span>正在加载更多</span></div>
+      <div class="sentinel" id="sentinel"></div>
+    </section>
+
+    <section class="view is-hidden" id="view-feed">
+      <button class="feed-back is-hidden" id="feed-back" type="button" title="返回" aria-label="返回上一页">
+        <svg aria-hidden="true"><use href="#i-arrow-left"/></svg><span>返回</span>
+      </button>
+      <div class="feed-scroll" id="feed-scroll"></div>
+      <div class="dislike-undo is-hidden" id="dislike-undo">
+        <span>你已对该视频不感兴趣</span>
+        <button type="button" data-act="undo-dislike" title="撤销">&larr; 撤销</button>
+      </div>
+    </section>
+
+    <section class="view is-hidden" id="view-following">
+      <div class="empty" id="following-empty">
+        <span class="empty-icon"><svg><use href="#i-users"/></svg></span>
+        <h2>关注流需要登录</h2>
+        <button class="btn btn-primary" data-action="login"><svg><use href="#i-login"/></svg>立即登录</button>
+      </div>
+    </section>
+
+    <section class="view is-hidden" id="view-profile">
+      <div class="empty" id="profile-empty">
+        <span class="empty-icon"><svg><use href="#i-user"/></svg></span>
+        <h2>还没有登录</h2>
+        <button class="btn btn-primary" data-action="login"><svg><use href="#i-login"/></svg>立即登录</button>
+      </div>
+      <div class="profile is-hidden" id="profile-card">
+        <div id="profile-head"></div>
+        <div class="profile-tabs" id="profile-tabs"></div>
+        <div class="folder-strip" id="folder-strip" hidden></div>
+        <div class="grid profile-grid" id="me-grid" aria-busy="true"></div>
+        <div class="sentinel" id="me-sentinel"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<aside class="comments" id="comments" aria-hidden="true">
+  <div class="comments-head">
+    <div>
+      <div class="eyebrow">COMMENTS</div>
+      <h3 id="comments-title">评论</h3>
+    </div>
+    <div class="comments-actions">
+      <button class="icon-btn" id="comments-close" aria-label="关闭评论"><svg><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="comments-body" id="comments-body"></div>
+  <div class="comments-foot">
+    <div class="comment-reply-bar is-hidden" id="comment-reply-bar">
+      <span>回复 <b id="comment-reply-name"></b></span>
+      <button type="button" id="comment-reply-cancel" title="取消回复">取消</button>
+    </div>
+    <div class="mention-pop is-hidden" id="mention-pop" role="listbox" aria-label="提到好友"></div>
+    <div class="comment-input">
+      <button type="button" class="comment-at" id="comment-at" title="提到好友" aria-label="提到好友">@</button>
+      <input id="comment-input" type="text" maxlength="500" placeholder="说点什么…" autocomplete="off" />
+      <button class="btn btn-primary" id="comment-send">发送</button>
+    </div>
+  </div>
+</aside>
+
+<aside class="comments desc-drawer" id="desc-drawer" aria-hidden="true">
+  <div class="comments-head">
+    <div>
+      <div class="eyebrow">CAPTION</div>
+      <h3 id="desc-title">视频简介</h3>
+    </div>
+    <div class="comments-actions">
+      <button class="icon-btn" id="desc-close" aria-label="关闭简介"><svg><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="comments-body desc-body" id="desc-body"></div>
+  <div class="comments-foot desc-foot">
+    <div class="desc-actions">
+      <button class="btn btn-secondary btn-sm" id="desc-copy-selection"><svg><use href="#i-copy"/></svg>复制选中</button>
+      <button class="btn btn-primary btn-sm" id="desc-copy-all"><svg><use href="#i-copy"/></svg>复制全部</button>
+    </div>
+  </div>
+</aside>
+
+<aside class="queue-drawer" id="queue-drawer" aria-hidden="true">
+  <div class="comments-head">
+    <div>
+      <div class="eyebrow">UP NEXT</div>
+      <h3>稍后再看</h3>
+    </div>
+    <div class="comments-actions">
+      <button class="icon-btn" id="queue-close" aria-label="关闭稍后再看"><svg><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="queue-body" id="queue-body"></div>
+  <div class="queue-foot">
+    <span id="queue-count">0 条</span>
+    <button class="btn btn-ghost btn-sm" id="queue-clear" type="button">清空</button>
+  </div>
+</aside>
+
+<div class="modal-layer is-hidden" id="settings-modal">
+  <div class="modal modal-wide">
+    <button class="icon-btn modal-x" data-close="settings-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">PREFERENCES</div>
+    <h2 class="modal-title">播放与界面</h2>
+    <div class="settings-tabs" id="settings-tabs" role="tablist" aria-label="设置分类"></div>
+    <div class="setting-list" id="settings-list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="reset-settings-btn"><svg><use href="#i-refresh"/></svg>恢复默认</button>
+      <button class="btn btn-ghost" id="restart-kernel-btn"><svg><use href="#i-login"/></svg>退出界面</button>
+    </div>
+    <p class="modal-foot"></p>
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="collect-modal">
+  <div class="modal collect-modal">
+    <button class="icon-btn modal-x" data-close="collect-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">COLLECTION</div>
+    <h2 class="modal-title">选择收藏夹</h2>
+    <p class="modal-text" id="collect-video-desc"></p>
+    <div class="collect-list" id="collect-list" aria-busy="false"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" data-close="collect-modal">取消</button>
+      <button class="btn btn-primary" id="collect-confirm">添加至收藏夹</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="share-modal">
+  <div class="modal share-modal">
+    <button class="icon-btn modal-x" data-close="share-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">SHARE</div>
+    <h2 class="modal-title">分享</h2>
+    <div class="share-body">
+      <div class="share-qr" id="share-qr" aria-label="分享二维码"></div>
+      <div class="share-main">
+        <p class="share-desc" id="share-desc"></p>
+        <div class="share-url-row">
+          <input id="share-url" readonly />
+          <button class="btn btn-primary btn-sm" id="share-copy"><svg><use href="#i-copy"/></svg>复制链接</button>
+        </div>
+        <button class="btn btn-secondary share-system" id="share-system"><svg><use href="#i-share"/></svg>分享给好友 / 群聊…</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="image-lightbox">
+  <div class="lightbox">
+    <button class="icon-btn lightbox-x" data-close="image-lightbox" aria-label="关闭图片"><svg><use href="#i-x"/></svg></button>
+    <img id="lightbox-img" alt="" referrerpolicy="no-referrer" />
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="stats-modal">
+  <div class="modal stats-modal">
+    <button class="icon-btn modal-x" data-close="stats-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">INSIGHTS</div>
+    <h2 class="modal-title">观看数据</h2>
+    <div class="stats-cards" id="stats-cards"></div>
+    <div class="stats-section-title">最近观看</div>
+    <div class="stats-recent" id="stats-recent"></div>
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="relations-modal">
+  <div class="modal relations-modal">
+    <button class="icon-btn modal-x" data-close="relations-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">CONNECTIONS</div>
+    <h2 class="modal-title" id="relations-title">关注</h2>
+    <div class="relations-list" id="relations-list"></div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="relations-more">加载更多</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="folders-modal">
+  <div class="modal folders-modal">
+    <button class="icon-btn modal-x" data-close="folders-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">COLLECTIONS</div>
+    <h2 class="modal-title">收藏夹管理</h2>
+    <div class="folder-create">
+      <input id="folder-new-name" type="text" maxlength="30" placeholder="新收藏夹名称" autocomplete="off" />
+      <button class="btn btn-primary btn-sm" id="folder-create-btn" type="button">新建</button>
+    </div>
+    <div class="folders-list" id="folders-list"></div>
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="danmaku-modal">
+  <div class="modal danmaku-modal">
+    <button class="icon-btn modal-x" data-close="danmaku-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">DANMAKU</div>
+    <h2 class="modal-title">发弹幕</h2>
+    <div class="dm-compose">
+      <input id="dm-input" type="text" maxlength="50" placeholder="发一条弹幕…" autocomplete="off" />
+      <button class="btn btn-primary btn-sm" id="dm-send" type="button">发送</button>
+    </div>
+    <div class="stats-section-title">屏蔽词</div>
+    <div class="folder-create">
+      <input id="dm-block-input" type="text" placeholder="用逗号分隔，例如：剧透，广告" autocomplete="off" />
+      <button class="btn btn-secondary btn-sm" id="dm-block-save" type="button">保存</button>
+    </div>
+    <p class="modal-text" id="dm-block-hint"></p>
+  </div>
+</div>
+
+<div class="modal-layer is-hidden" id="shortcuts-modal">
+  <div class="modal shortcuts-modal">
+    <button class="icon-btn modal-x" data-close="shortcuts-modal"><svg><use href="#i-x"/></svg></button>
+    <div class="eyebrow">KEYBOARD</div>
+    <h2 class="modal-title">快捷键</h2>
+    <div class="shortcut-list" id="shortcut-list"></div>
+  </div>
+</div>
+
+<div class="mini-player is-hidden" id="mini-player">
+  <div class="mini-stage" id="mini-stage"></div>
+  <div class="mini-bar">
+    <div class="mini-copy"><b id="mini-title">正在播放</b><span id="mini-author"></span></div>
+    <div class="mini-actions">
+      <button class="icon-btn" type="button" data-mini="expand" title="回到播放" aria-label="回到播放"><svg><use href="#i-maximize"/></svg></button>
+      <button class="icon-btn" type="button" data-mini="close" title="关闭" aria-label="关闭"><svg><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="mini-progress"><i id="mini-progress-fill"></i></div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+</body>
+</html>

@@ -1,0 +1,13 @@
+# 本地参考实现与调试资料，不进入仓库
+app/
+tools/*
+!tools/build-ext.mjs
+!tools/bump-version.mjs
+
+# 构建 / 运行产物
+tools/out/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+.env
