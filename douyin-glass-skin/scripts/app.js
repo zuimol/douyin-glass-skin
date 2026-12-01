@@ -1813,7 +1813,7 @@
             </div>
           </div>
           ${controls}
-          ${isImages ? "" : `<div class="progress" data-act="seek"><div class="progress-heat" aria-hidden="true"></div><div class="progress-track"><div class="progress-fill"></div></div></div>`}
+          ${isImages ? "" : `<div class="progress" data-act="seek"><div class="progress-heat" aria-hidden="true"></div><div class="progress-track"><div class="progress-fill"></div></div><div class="progress-tip" aria-hidden="true"></div></div>`}
         </div>
       </section>`;
   }
@@ -3555,6 +3555,7 @@
     const r = root();
     if (!r) return;
     r.classList.toggle("is-lite", !!state.settings.liteMode);
+    r.classList.toggle("is-glow", state.settings.feedGlow !== false && !state.settings.liteMode);
     applyTheme();
   }
 
@@ -5373,6 +5374,24 @@
     const endSeek = () => { seekDrag = null; };
     window.addEventListener("pointerup", endSeek);
     window.addEventListener("pointercancel", endSeek);
+
+    // 进度条悬停时间提示（拖动时不显示）
+    const hideSeekTips = () => $$(".progress-tip").forEach((t) => t.classList.remove("is-on"));
+    $("#feed-scroll").addEventListener("pointermove", (e) => {
+      if (seekDrag) return;
+      const bar = e.target.closest('.progress[data-act="seek"]');
+      if (!bar) { hideSeekTips(); return; }
+      const video = bar.closest(".feed-item")?.querySelector("video");
+      const tip = bar.querySelector(".progress-tip");
+      if (!video || !video.duration || !tip) return;
+      const r = bar.getBoundingClientRect();
+      if (!r.width) return;
+      const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      tip.textContent = fmtDuration(ratio * video.duration * 1000);
+      tip.style.left = ratio * r.width + "px";
+      tip.classList.add("is-on");
+    });
+    $("#feed-scroll").addEventListener("pointerleave", hideSeekTips);
 
     // Shift + 滚轮：在当前视频上直接调音量
     $("#feed-scroll").addEventListener("wheel", (e) => {

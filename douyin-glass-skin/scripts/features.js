@@ -86,6 +86,14 @@
       def: true,
     },
     {
+      id: "feedGlow",
+      group: "播放",
+      type: "toggle",
+      label: "宽屏环境光",
+      desc: "视频两侧用封面主色做柔和光晕，宽屏更沉浸",
+      def: true,
+    },
+    {
       id: "autoBestQuality",
       group: "播放",
       type: "toggle",
