@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DG · 抖音重构前端",
-  "version": "5.15.41",
+  "version": "5.16.0",
   "description": "用自建前端覆盖抖音 Web：同源原生接口取数，复用原站登录态，一键退出即可回到原站。",
   "icons": {
     "16": "icons/icon16.png",
