@@ -44,8 +44,10 @@
     commentDigg: (cid, awemeId, diggType) =>
       `/aweme/v1/web/comment/digg/?cid=${encodeURIComponent(cid)}&aweme_id=${encodeURIComponent(awemeId)}` +
       `&digg_type=${diggType === 0 ? 0 : 1}&channel_id=0&app_name=aweme&item_type=0&${BASE}`,
-    search: (kw, offset) =>
-      `/aweme/v1/web/general/search/single/?keyword=${encodeURIComponent(kw)}&search_channel=aweme_general&count=20&offset=${offset}&${BASE}`,
+    search: (kw, offset, sortType, publishTime) =>
+      `/aweme/v1/web/general/search/single/?keyword=${encodeURIComponent(kw)}&search_channel=aweme_general` +
+      `&sort_type=${Number(sortType) || 0}&publish_time=${Number(publishTime) || 0}` +
+      `&count=20&offset=${offset}&${BASE}`,
     // 搜索建议：匿名可用，返回 sug_list[]（每项含 content）
     searchSug: (kw) =>
       `/aweme/v1/web/search/sug/?keyword=${encodeURIComponent(kw)}&count=10&${BASE}`,
@@ -55,9 +57,9 @@
       `&search_source=normal_search&query_correct_type=1&is_filter_search=0&sort_type=0&publish_time=0` +
       `&count=20&offset=${offset || 0}&${BASE}`,
     // 视频搜索（“视频”标签）：原站用 search/item，只返回视频，比综合搜索轻很多
-    searchVideo: (kw, offset, searchId) =>
+    searchVideo: (kw, offset, searchId, sortType, publishTime) =>
       `/aweme/v1/web/search/item/?keyword=${encodeURIComponent(kw)}&search_channel=aweme_video_web` +
-      `&search_source=normal_search&query_correct_type=1&is_filter_search=0&sort_type=0&publish_time=0` +
+      `&search_source=normal_search&query_correct_type=1&is_filter_search=0&sort_type=${Number(sortType) || 0}&publish_time=${Number(publishTime) || 0}` +
       `&count=20&offset=${offset || 0}&search_id=${encodeURIComponent(searchId || "")}&${BASE}`,
     // 评论 @ 好友列表：scene=2 为评论输入框，返回 user_list[]（需登录）
     atList: (cursor, count) =>
@@ -373,15 +375,29 @@
         height: im.height || 0,
       }))
       .filter((im) => im.url || im.thumb);
+    // 评论区 @ 提及：text_extra 里带 start/end 与 user_id，切出昵称做成可点跳转
+    const text = c.text || "";
+    const mentions = [];
+    for (const it of (Array.isArray(c.text_extra) ? c.text_extra : [])) {
+      if (!it) continue;
+      const uid = it.user_id != null ? it.user_id : it.uid;
+      const start = Number(it.start);
+      const end = Number(it.end);
+      if (uid == null || !Number.isFinite(start) || !Number.isFinite(end) || end <= start || end > text.length) continue;
+      const name = text.slice(start, end).replace(/^@/, "");
+      if (!name) continue;
+      mentions.push({ start, end, name, uid: String(uid), secUid: String(it.sec_uid || it.secUid || "") });
+    }
     return {
       id: c.cid,
-      text: c.text || "",
+      text,
       digg: c.digg_count || 0,
       userDigg: c.user_digged === 1 || c.user_digged === true,
       createTime: c.create_time || 0,
       replies: c.reply_comment_total || 0,
       replyId: c.reply_id || "",
       replyToReplyId: c.reply_to_reply_id || "",
+      mentions,
       images,
       author: {
         name: (c.user && c.user.nickname) || "用户",

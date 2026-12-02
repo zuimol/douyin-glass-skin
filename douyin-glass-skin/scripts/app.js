@@ -142,7 +142,10 @@
     search: {
       active: false,
       q: "",
-      tab: "video",
+      tab: "all",
+      sort: 0,
+      publish: 0,
+      view: "grid",
       seq: 0,
       needLogin: false,
       list: [],
@@ -157,7 +160,7 @@
     liked: new Set(),
     collected: new Set(),
     disliked: new Set(),
-    comments: { video: null, cursor: 0, hasMore: false, loading: false, gen: 0, reply: { id: "", to: "", name: "" }, mentions: [] },
+    comments: { video: null, cursor: 0, hasMore: false, loading: false, gen: 0, items: [], sort: "hot", query: "", reply: { id: "", to: "", name: "" }, mentions: [] },
     share: { video: null },
     desc: { video: null },
   };
@@ -450,7 +453,17 @@
       const q = (u.searchParams.get("q") || "").trim();
       const offset = Number(u.searchParams.get("offset") || 0);
       const searchId = u.searchParams.get("search_id") || "";
+      const tab = u.searchParams.get("tab") || "video";
+      const sortType = Number(u.searchParams.get("sort") || 0) || 0;
+      const publishTime = Number(u.searchParams.get("publish") || 0) || 0;
       if (!q) throw bad("APP", "请输入搜索词");
+      if (tab === "all" || tab === "live") {
+        // 综合：原站 general/search，混合返回视频与直播卡；直播：再从综合结果里筛出直播
+        const gp = await nativeJson(DGX.PATHS.search(q, offset, sortType, publishTime));
+        let list = DGX.extractList(gp, "search").map(DGX.toVideo);
+        if (tab === "live") list = list.filter((v) => v.live);
+        return { list, hasMore: gp.has_more === 1 || gp.has_more === true, offset, searchId: "" };
+      }
       // 原站“视频”标签走 search/item，只返回视频，比“综合”搜索轻、快很多；
       // 若它不可用（个别账号 / 风控 / 需 search_id 未命中）再退回综合搜索，保证结果不丢。
       let list = [];
@@ -458,7 +471,7 @@
       let sid = searchId;
       let ok = false;
       try {
-        const vp = await nativeJson(DGX.PATHS.searchVideo(q, offset, searchId));
+        const vp = await nativeJson(DGX.PATHS.searchVideo(q, offset, searchId, sortType, publishTime));
         list = (vp.data || [])
           .map((it) => (it && it.aweme_info) || null)
           .filter(Boolean)
@@ -471,7 +484,7 @@
         ok = false;
       }
       if (!ok || (!list.length && offset === 0)) {
-        const gp = await nativeJson(DGX.PATHS.search(q, offset));
+        const gp = await nativeJson(DGX.PATHS.search(q, offset, sortType, publishTime));
         list = DGX.extractList(gp, "search").map(DGX.toVideo);
         hasMore = gp.has_more === 1 || gp.has_more === true;
       }
@@ -946,12 +959,14 @@
     const tags = (v.tags || []).slice(0, 2).map((t) => `<span>#${escapeHtml(t)}</span>`).join("");
     return `
       <article class="card${hero ? " is-hero" : ""}${pgPct > 1 && pgPct < 98 ? " is-resume" : ""}" data-id="${escapeHtml(v.id)}" data-index="${index}" tabindex="0" role="button" style="animation-delay:${Math.min(index, 11) * 30}ms">
-        <div class="card-media">
+        <div class="card-media" style="--cover:url('${escapeHtml(v.cover || "")}')">
           <img src="${escapeHtml(v.cover || "")}" alt="" loading="${index < 8 ? "eager" : "lazy"}" decoding="async" referrerpolicy="no-referrer" />
           ${!v.live && v.kind !== "images" && v.play ? `<video class="card-hover-video" muted loop playsinline preload="none" data-hover-src="${escapeHtml(v.play)}"></video>` : ""}
           <div class="scrub"></div>
           <span class="card-play">${ICON("triangle")}</span>
           <span class="duration">${dur}</span>
+          ${v.stats && v.stats.digg ? `<span class="card-like">${ICON("heart")}${fmtCount(v.stats.digg)}</span>` : ""}
+          ${v.mix && v.mix.name ? `<span class="mix-badge">合集 · ${escapeHtml(v.mix.name.slice(0, 12))}</span>` : ""}
           ${pgPct > 1 ? `<span class="card-progress"><i style="width:${pgPct}%"></i></span>` : ""}
           ${opts.move ? `<button type="button" class="card-move" data-move-video="${escapeHtml(v.id)}" title="移动到其他收藏夹" aria-label="移动到其他收藏夹">${ICON("bookmark")}<span>移动</span></button>` : ""}
           ${v.live ? `<span class="live-badge"><b>LIVE</b> 直播</span>` : ""}
@@ -1004,7 +1019,18 @@
     }
     const hero = !state.search.active && state.tag === "all";
     grid.innerHTML = list.map((v, i) => cardHtml(v, i, hero && i === 0)).join("");
+    fadeInCardImages(grid);
     renderHeadMeta(list);
+  }
+
+  // 封面模糊占位 -> 图片加载完成后淡入，避免大图空窗
+  function fadeInCardImages(scope) {
+    if (!scope) return;
+    $$(".card-media img", scope).forEach((img) => {
+      if (img.complete && img.naturalWidth) { img.classList.add("is-loaded"); return; }
+      img.addEventListener("load", () => img.classList.add("is-loaded"), { once: true });
+      img.addEventListener("error", () => img.classList.add("is-loaded"), { once: true });
+    });
   }
 
   function renderHeadMeta(list) {
@@ -1106,7 +1132,7 @@
     }
     $("#load-more").classList.add("is-on");
     try {
-      const d = await api(`/api/search?q=${encodeURIComponent(state.search.q)}&offset=${state.search.offset}&search_id=${encodeURIComponent(state.search.searchId || "")}`);
+      const d = await api(`/api/search?q=${encodeURIComponent(state.search.q)}&offset=${state.search.offset}&tab=${encodeURIComponent(state.search.tab)}&sort=${state.search.sort || 0}&publish=${state.search.publish || 0}&search_id=${encodeURIComponent(state.search.searchId || "")}`);
       // 关键词已切换：丢弃上一轮搜索的返回
       if (mySeq !== state.search.seq) return;
       const seen = new Set(state.search.list.map((v) => v.id));
@@ -1215,8 +1241,9 @@
     rememberSearch(q);
     // 每次搜索自增序号：旧关键词的慢请求回来后直接丢弃，避免串结果
     const seq = (state.search.seq || 0) + 1;
+    const prevView = state.search.view || "grid";
     state.search = {
-      active: true, q, tab: "video", seq, needLogin: false,
+      active: true, q, tab: "all", sort: 0, publish: 0, view: prevView, seq, needLogin: false,
       list: [], offset: 0, searchId: "", hasMore: true, loading: false,
       users: { list: [], offset: 0, hasMore: true, loading: false, loaded: false, needLogin: false, seq },
     };
@@ -1240,28 +1267,38 @@
     const on = state.search.active;
     if (box) box.classList.toggle("is-hidden", !on);
     if (!on) {
-      if (grid) grid.classList.remove("is-hidden");
+      if (grid) grid.classList.remove("is-hidden", "is-single");
       if (ug) ug.classList.add("is-hidden");
       return;
     }
     if (box) {
       $$(".search-tab", box).forEach((b) => b.classList.toggle("is-active", b.dataset.searchTab === state.search.tab));
+      $$(".search-view", box).forEach((b) => b.classList.toggle("is-active", b.dataset.searchView === state.search.view));
     }
     const userTab = state.search.tab === "user";
-    if (grid) grid.classList.toggle("is-hidden", userTab);
+    if (grid) {
+      grid.classList.toggle("is-hidden", userTab);
+      grid.classList.toggle("is-single", !userTab && state.search.view === "single");
+    }
     if (ug) ug.classList.toggle("is-hidden", !userTab);
+  }
+
+  function applySearchView(view) {
+    state.search.view = view === "single" ? "single" : "grid";
+    renderSearchTabs();
   }
 
   function switchSearchTab(tab) {
     if (!state.search.active) return;
-    state.search.tab = tab === "user" ? "user" : "video";
+    const t = ["all", "video", "user", "live"].includes(tab) ? tab : "all";
+    if (t === state.search.tab) { renderSearchTabs(); return; }
+    state.search.tab = t;
     renderSearchTabs();
-    if (state.search.tab === "user") {
+    if (t === "user") {
       if (!state.search.users.loaded && !state.search.users.loading) loadUsers({ reset: true });
       else renderUserGrid();
     } else {
-      if (!state.search.list.length && !state.search.loading && !state.search.needLogin) loadSearch({ reset: true });
-      else renderGrid();
+      loadSearch({ reset: true });
     }
   }
 
@@ -1802,15 +1839,17 @@
               <b>${escapeHtml(v.author.name)}</b>
               ${v.author.uniqueId ? `<span>@${escapeHtml(v.author.uniqueId)}</span>` : ""}
             </button>
+            ${v.mix && v.mix.name ? `<div class="feed-tags"><button type="button" class="feed-chip" data-act="search-mix" data-q="${escapeHtml(v.mix.name)}" title="查看合集">${ICON("list")}合集 · ${escapeHtml(v.mix.name)}</button></div>` : ""}
             <div class="feed-desc-row">
               <p class="feed-desc">${escapeHtml(v.desc || "无标题")}</p>
               <button class="feed-copy" data-act="copy-desc" title="复制简介" aria-label="复制简介">${ICON("copy")}</button>
             </div>
-            <div class="feed-music">
+            ${(v.tags && v.tags.length) ? `<div class="feed-tags">${v.tags.slice(0, 4).map((t) => `<button type="button" class="feed-chip" data-act="search-tag" data-q="${escapeHtml(t)}" title="查看话题">#${escapeHtml(t)}</button>`).join("")}</div>` : ""}
+            <button type="button" class="feed-music" data-act="search-music" data-q="${escapeHtml((v.music && v.music.title) || "原声")}" title="查看同款音乐">
               <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
               ${ICON("music")}
               <span>${escapeHtml(v.music?.title || "原声")}</span>
-            </div>
+            </button>
           </div>
           ${controls}
           ${isImages ? "" : `<div class="progress" data-act="seek"><div class="progress-heat" aria-hidden="true"></div><div class="progress-track"><div class="progress-fill"></div></div><div class="progress-tip" aria-hidden="true"></div></div>`}
@@ -1869,6 +1908,22 @@
   function danmakuOpacity() {
     const n = Number(state.settings.danmakuOpacity);
     return Number.isFinite(n) ? Math.min(1, Math.max(0.2, n)) : 0.9;
+  }
+  const DANMAKU_FONT = { sm: 15, md: 18, lg: 22 };
+  function danmakuFontPx() {
+    return DANMAKU_FONT[state.settings.danmakuFont] || 18;
+  }
+  function danmakuAreaFrac() {
+    const map = { quarter: 0.25, half: 0.5, full: 1 };
+    let f = map[state.settings.danmakuArea] || 0.5;
+    if (state.settings.danmakuSmart) f = Math.min(f, 0.45);
+    return f;
+  }
+  function applyDanmakuVars(overlay) {
+    if (!overlay || !overlay.style) return;
+    overlay.style.setProperty("--dm-opacity", String(danmakuOpacity()));
+    overlay.style.setProperty("--dm-font", danmakuFontPx() + "px");
+    overlay.style.setProperty("--dm-area-h", Math.round(danmakuAreaFrac() * 100) + "%");
   }
   async function fetchDanmaku(v) {
     if (!v || !v.id || v.live || v.kind === "images") return null;
@@ -1940,7 +1995,7 @@
     stopDanmaku(slide);
     const overlay = slide.querySelector(".feed-danmaku");
     if (!overlay) return;
-    overlay.style.setProperty("--dm-opacity", String(danmakuOpacity()));
+    applyDanmakuVars(overlay);
     if (!state.settings.danmaku || (v && (v.live || v.kind === "images"))) return;
     slide._dm = { list: [], idx: 0, lastTime: -1, laneFree: [], queue: [], pausedAt: 0, raf: 0, overlay, recent: new Map() };
     const video = slide.querySelector("video");
@@ -2041,8 +2096,8 @@
     const stage = overlay.closest(".feed-stage");
     const w = (stage && stage.clientWidth) || overlay.clientWidth || 0;
     if (!w) return false;
-    const laneH = 36;
-    const lanes = Math.max(1, Math.min(8, Math.floor((overlay.clientHeight || 150) / laneH)));
+    const laneH = Math.round(danmakuFontPx() * 1.55) + 6;
+    const lanes = Math.max(1, Math.min(10, Math.floor((overlay.clientHeight || 150) / laneH)));
     if (!dm.laneFree || dm.laneFree.length !== lanes) dm.laneFree = new Array(lanes).fill(0);
     let lane = -1;
     for (let i = 0; i < lanes; i++) { if (dm.laneFree[i] <= nowMs) { lane = i; break; } }
@@ -2068,7 +2123,7 @@
       const btn = s.querySelector('[data-act="danmaku"]');
       if (btn) btn.classList.toggle("is-on", !!state.settings.danmaku);
       const ov = s.querySelector(".feed-danmaku");
-      if (ov) ov.style.setProperty("--dm-opacity", String(danmakuOpacity()));
+      if (ov) applyDanmakuVars(ov);
     });
   }
 
@@ -2412,6 +2467,7 @@
       if (i === index) return;
       const vid = s.querySelector("video");
       if (vid && !vid.paused) vid.pause();
+      clearEndNext(s);
       stopLiveSlide(s);
       stopDanmaku(s);
       s.querySelector(".feed-stage")?.classList.remove("is-entered");
@@ -2934,6 +2990,48 @@
     fill.style.width = pct + "%";
   }
 
+  // 播完推荐：结束浮层 + 倒计时连播（仅当设置里选择「播完下一条」）
+  function clearEndNext(slide) {
+    if (!slide) return;
+    if (slide._endTimer) { clearInterval(slide._endTimer); slide._endTimer = 0; }
+    const card = slide.querySelector(".feed-endcard");
+    if (card) card.remove();
+  }
+  function showEndNext(slide) {
+    if (!slide) return;
+    clearEndNext(slide);
+    const stage = slide.querySelector(".feed-stage");
+    if (!stage) return;
+    const nextSlide = slides[activeIndex + 1];
+    const nv = nextSlide && nextSlide._video;
+    const card = document.createElement("div");
+    card.className = "feed-endcard";
+    card.innerHTML = `<div class="endcard-inner">
+      <div class="endcard-label">即将播放下一条</div>
+      <div class="endcard-title">${escapeHtml((nv && nv.desc) || "继续下滑，发现更多精彩")}</div>
+      <div class="endcard-count">3 秒</div>
+      <div class="endcard-actions">
+        <button type="button" class="btn btn-secondary btn-sm" data-end-next="cancel">取消</button>
+        <button type="button" class="btn btn-primary btn-sm" data-end-next="go">立即播放</button>
+      </div>
+    </div>`;
+    stage.appendChild(card);
+    let n = 3;
+    const go = () => { clearEndNext(slide); goRelative(1); };
+    const cnt = card.querySelector(".endcard-count");
+    slide._endTimer = setInterval(() => {
+      n -= 1;
+      if (cnt) cnt.textContent = n + " 秒";
+      if (n <= 0) go();
+    }, 1000);
+    card.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-end-next]");
+      if (!b) return;
+      if (b.dataset.endNext === "cancel") { clearEndNext(slide); }
+      else go();
+    });
+  }
+
   function pauseAllVideos() {
     stopAllLive();
     $$("video").forEach((v) => {
@@ -3065,9 +3163,15 @@
     c.loading = false;
     clearCommentReply();
     c.mentions = [];
+    c.items = [];
+    c.query = "";
     hideMentionPicker();
+    const cs = $("#comment-search");
+    if (cs) cs.value = "";
+    $$("#comments-tools .comment-sort-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.commentSort === c.sort));
     const cached = commentsCacheGet(video.id, 0);
     $("#comments-title").textContent = `评论 · ${fmtCount(video.stats.comment)}`;
+    renderCommentSuggest(video);
     $("#comments-body").innerHTML = cached ? "" : `<div class="comments-loading">正在读取评论…</div>`;
     $("#comments-body").scrollTop = 0;
     $("#comments").classList.add("is-open");
@@ -3087,22 +3191,80 @@
       if (gen !== c.gen || c.video?.id !== videoId) return;
       c.cursor = d.cursor || 0;
       c.hasMore = d.hasMore;
-      const body = $("#comments-body");
-      if (!d.list.length && c.cursor === 0) {
-        body.innerHTML = `<div class="empty" style="margin:48px auto 0"><span class="empty-icon">${ICON("message")}</span><h2>还没有评论</h2><p>抢先说点什么吧。</p></div>`;
-      } else {
-        if (body.querySelector(".comments-loading, .load-more")) body.innerHTML = "";
-        body.insertAdjacentHTML("beforeend", d.list.map((c) => commentHtml(c)).join(""));
-        if (c.hasMore) {
-          body.insertAdjacentHTML("beforeend", `<button class="btn btn-secondary btn-sm" id="comments-more" style="margin:12px auto 4px;display:flex">加载更多评论</button>`);
-        }
-      }
+      const seen = new Set((c.items || []).map((x) => x.id));
+      c.items = (c.items || []).concat((d.list || []).filter((x) => !seen.has(x.id)));
+      renderCommentList();
     } catch (e) {
       if (gen !== c.gen || c.video?.id !== videoId) return;
       $("#comments-body").innerHTML = `<div class="empty" style="margin:40px auto 0"><span class="empty-icon">${ICON("x")}</span><h2>评论读取失败</h2><p>${escapeHtml(e.message)}</p></div>`;
     } finally {
       if (gen === c.gen) c.loading = false;
     }
+  }
+
+  // 评论列表：按「最热 / 最新」排序并按关键词本地过滤，保持样式与回复交互不变
+  function renderCommentList() {
+    const c = state.comments;
+    const body = $("#comments-body");
+    if (!body) return;
+    const q = String(c.query || "").trim().toLowerCase();
+    let items = (c.items || []).slice();
+    if (q) items = items.filter((x) => ((x.text || "") + " " + ((x.author && x.author.name) || "")).toLowerCase().includes(q));
+    if (c.sort === "new") items.sort((a, b) => (Number(b.createTime) || 0) - (Number(a.createTime) || 0));
+    else items.sort((a, b) => (Number(b.digg) || 0) - (Number(a.digg) || 0));
+    const more = c.hasMore ? `<button class="btn btn-secondary btn-sm" id="comments-more" style="margin:12px auto 4px;display:flex">加载更多评论</button>` : "";
+    if (!items.length) {
+      body.innerHTML = q
+        ? `<div class="empty" style="margin:48px auto 0"><span class="empty-icon">${ICON("search")}</span><h2>没有匹配的评论</h2><p>换个关键词试试。</p></div>${more}`
+        : `<div class="empty" style="margin:48px auto 0"><span class="empty-icon">${ICON("message")}</span><h2>还没有评论</h2><p>抢先说点什么吧。</p></div>${more}`;
+      return;
+    }
+    body.innerHTML = items.map((x) => commentHtml(x)).join("") + more;
+  }
+
+  // 评论区上方「你可能想搜」：取视频话题作为快捷搜索
+  function renderCommentSuggest(v) {
+    const box = $("#comments-suggest");
+    if (!box) return;
+    const tags = ((v && v.tags) || []).filter(Boolean).slice(0, 6);
+    if (!tags.length) { box.classList.add("is-hidden"); box.innerHTML = ""; return; }
+    box.innerHTML = `<span class="label">你可能想搜</span>` +
+      tags.map((t) => `<button type="button" class="comment-suggest-link" data-suggest-q="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join("");
+    box.classList.remove("is-hidden");
+  }
+
+  // 点击评论里的 @：有 sec_uid 直接进主页，否则按昵称搜一次再进
+  function openMentionTarget(el) {
+    if (!el) return;
+    const sec = el.dataset.mentionSec || "";
+    const name = el.dataset.mentionName || "";
+    closeComments();
+    if (sec) { openUserProfile(sec); return; }
+    if (!name) return;
+    if (!state.loggedIn) { toast("登录后才能查看用户主页", "error"); return; }
+    api(`/api/search-users?q=${encodeURIComponent(name)}&offset=0`)
+      .then((d) => {
+        const u = (d.list || []).find((x) => x.secUid) || (d.list || [])[0];
+        if (u && u.secUid) openUserProfile(u.secUid);
+        else toast("没有找到该用户");
+      })
+      .catch(() => toast("没有找到该用户"));
+  }
+
+  function commentTextHtml(c) {
+    const text = c.text || "";
+    const ms = (Array.isArray(c.mentions) ? c.mentions : []).slice().sort((a, b) => a.start - b.start);
+    if (!ms.length) return escapeHtml(text);
+    let out = "", pos = 0;
+    for (const m of ms) {
+      if (m.start < pos || m.start >= text.length) continue;
+      out += escapeHtml(text.slice(pos, m.start));
+      const label = "@" + (m.name || text.slice(m.start, m.end).replace(/^@/, ""));
+      out += `<button type="button" class="comment-mention" data-mention-sec="${escapeHtml(m.secUid || "")}" data-mention-uid="${escapeHtml(m.uid || "")}" data-mention-name="${escapeHtml(m.name || "")}" title="查看 @${escapeHtml(m.name || "")} 的主页">${escapeHtml(label)}</button>`;
+      pos = m.end;
+    }
+    out += escapeHtml(text.slice(pos));
+    return out;
   }
 
   function commentHtml(c, isReply = false, parentId = "") {
@@ -3123,7 +3285,7 @@
         ${c.author.avatar ? `<img src="${escapeHtml(c.author.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}
         <div class="comment-main">
           <div class="comment-name">${escapeHtml(c.author.name)}</div>
-          ${c.text ? `<p class="comment-text">${escapeHtml(c.text)}</p>` : ""}
+          ${c.text ? `<p class="comment-text">${commentTextHtml(c)}</p>` : ""}
           ${imagesHtml}
           <div class="comment-meta">
             <span>${escapeHtml(fmtDate(c.createTime))}</span>
@@ -3231,11 +3393,13 @@
   }
 
   /* ---------------- 评论 @ 好友 ---------------- */
-  const mention = { open: false, list: [], loading: false, cursor: 0, hasMore: true, seq: 0 };
+  const mention = { open: false, list: [], loading: false, cursor: 0, hasMore: true, seq: 0, query: "", anchor: -1 };
 
   function hideMentionPicker() {
     mention.open = false;
     mention.list = [];
+    mention.query = "";
+    mention.anchor = -1;
     const pop = $("#mention-pop");
     if (pop) { pop.classList.add("is-hidden"); pop.innerHTML = ""; }
     $("#comment-at")?.classList.remove("is-on");
@@ -3245,11 +3409,12 @@
     const pop = $("#mention-pop");
     if (!pop || !mention.open) return;
     if (mention.loading && !mention.list.length) {
-      pop.innerHTML = `<div class="mention-empty">正在读取好友…</div>`;
+      pop.innerHTML = `<div class="mention-empty">正在搜索好友…</div>`;
     } else if (!mention.list.length) {
-      pop.innerHTML = `<div class="mention-empty">还没有可 @ 的好友</div>`;
+      pop.innerHTML = `<div class="mention-empty">${mention.query ? "没有找到相关好友" : "还没有可 @ 的好友"}</div>`;
     } else {
       pop.innerHTML = mention.list
+        .slice(0, 30)
         .map((u, i) => `
         <button type="button" class="mention-item" role="option" data-mention="${i}">
           <span class="mention-avatar">${u.avatar ? `<img src="${escapeHtml(u.avatar)}" alt="" referrerpolicy="no-referrer" />` : escapeHtml((u.name || "?").slice(0, 1))}</span>
@@ -3260,20 +3425,26 @@
     pop.classList.remove("is-hidden");
   }
 
+  // 空关键词列出好友（atlist）；有关键词时联user search，边输边筛（对齐原版 @ 体验）
   async function loadMentionList({ reset = false } = {}) {
-    if (mention.loading) return;
-    if (reset) { mention.list = []; mention.cursor = 0; mention.hasMore = true; }
-    if (!mention.hasMore && !reset) return;
-    mention.loading = true;
+    const q = mention.query || "";
     const seq = ++mention.seq;
+    if (reset) { mention.cursor = 0; mention.hasMore = true; mention.list = []; }
+    mention.loading = true;
     renderMentionPicker();
     try {
-      const d = await api(`/api/atlist?cursor=${mention.cursor || 0}&count=30`);
+      let list = [];
+      if (q) {
+        const d = await api(`/api/search-users?q=${encodeURIComponent(q)}&offset=0`);
+        list = (d.list || []).map((u) => ({ ...u }));
+      } else {
+        const d = await api(`/api/atlist?cursor=${mention.cursor || 0}&count=30`);
+        list = d.list || [];
+        mention.cursor = d.cursor || 0;
+        mention.hasMore = !!d.hasMore;
+      }
       if (seq !== mention.seq) return;
-      const seen = new Set(mention.list.map((u) => u.secUid || u.id));
-      mention.list = mention.list.concat((d.list || []).filter((u) => !seen.has(u.secUid || u.id)));
-      mention.cursor = d.cursor || 0;
-      mention.hasMore = !!d.hasMore;
+      mention.list = list;
     } catch (e) {
       if (seq !== mention.seq) return;
       if (e.code === "NEED_LOGIN") { mention.list = []; mention.hasMore = false; }
@@ -3286,19 +3457,44 @@
   function openMentionPicker() {
     if (!state.loggedIn) { toast("登录后才能 @ 好友", "error"); return; }
     mention.open = true;
+    mention.query = "";
+    mention.anchor = -1;
     $("#comment-at")?.classList.add("is-on");
     loadMentionList({ reset: true });
-    renderMentionPicker();
+  }
+
+  // 直接在输入框里打「@」即弹出好友框，@ 后面的字符实时筛选（含搜索）
+  function onCommentInput() {
+    pruneMentions();
+    const input = $("#comment-input");
+    if (!input) return;
+    const caret = input.selectionStart != null ? input.selectionStart : input.value.length;
+    const before = (input.value || "").slice(0, caret);
+    const m = before.match(/(?:^|\s)@([^\s@]*)$/);
+    if (m) {
+      const q = m[1];
+      const at = before.lastIndexOf("@");
+      if (!mention.open || mention.query !== q || mention.anchor !== at) {
+        if (!state.loggedIn) { toast("登录后才能 @ 好友", "error"); return; }
+        mention.open = true;
+        mention.query = q;
+        mention.anchor = at;
+        $("#comment-at")?.classList.add("is-on");
+        loadMentionList({ reset: true });
+      }
+    } else if (mention.open && mention.anchor >= 0) {
+      hideMentionPicker();
+    }
   }
 
   function insertMention(user) {
     const input = $("#comment-input");
     if (!input) return;
     const token = "@" + (user.name || "抖音用户") + " ";
-    const start = input.selectionStart != null ? input.selectionStart : input.value.length;
-    const end = input.selectionEnd != null ? input.selectionEnd : input.value.length;
     const v = input.value || "";
-    input.value = v.slice(0, start) + token + v.slice(end);
+    const caret = input.selectionStart != null ? input.selectionStart : v.length;
+    const start = mention.anchor >= 0 && mention.anchor <= caret ? mention.anchor : caret;
+    input.value = v.slice(0, start) + token + v.slice(caret);
     const pos = start + token.length;
     try { input.setSelectionRange(pos, pos); } catch {}
     input.focus();
@@ -3355,6 +3551,7 @@
     c.cursor = 0;
     c.hasMore = true;
     c.loading = false;
+    c.items = [];
     $("#comments-body").innerHTML = `<div class="comments-loading">正在刷新评论…</div>`;
     await loadComments(c.gen);
   }
@@ -3442,6 +3639,70 @@
     }
     try { await navigator.clipboard.writeText(url); toast("已复制链接，可粘贴给好友或群聊"); }
     catch { toast(url); }
+  }
+
+  // 生成一张可保存的分享图：封面 + 标题 + 作者 + 视频二维码
+  function generateSharePoster() {
+    const v = state.share.video;
+    if (!v) return;
+    const url = shareUrlFor(v);
+    const W = 720, H = 1040;
+    const cv = document.createElement("canvas");
+    cv.width = W; cv.height = H;
+    const ctx = cv.getContext("2d");
+    const font = (w, s) => `${w} ${s}px -apple-system,"Segoe UI",system-ui,sans-serif`;
+    const finish = () => {
+      try {
+        cv.toBlob((b) => {
+          if (!b) { toast("生成失败", "error"); return; }
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(b);
+          a.download = `douyin-${v.id}.png`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          toast("分享图已生成");
+        }, "image/png");
+      } catch (e) { toast("生成分享图失败", "error"); }
+    };
+    const paint = (img) => {
+      const g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, "#0c1324"); g.addColorStop(1, "#141a2b");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      const cx = 40, cy = 150, cw = W - 80, ch = Math.round((cw * 9) / 16);
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(cx, cy, cw, ch, 22); ctx.clip();
+      ctx.fillStyle = "#05070d"; ctx.fillRect(cx, cy, cw, ch);
+      if (img) { try { ctx.drawImage(img, cx, cy, cw, ch); } catch {} }
+      ctx.restore();
+      ctx.fillStyle = "#fff"; ctx.font = font(700, 30); ctx.fillText("抖音 · 视频分享", 40, 80);
+      ctx.fillStyle = "rgba(255,255,255,.72)"; ctx.font = font(500, 22); ctx.fillText("@" + ((v.author && v.author.name) || "抖音用户"), 40, 122);
+      ctx.fillStyle = "#fff"; ctx.font = font(600, 30);
+      let y = cy + ch + 58, cur = "", lines = 0;
+      for (const ch2 of String(v.desc || "抖音视频")) {
+        if (ctx.measureText(cur + ch2).width > W - 80) {
+          ctx.fillText(cur, 40, y); y += 42; cur = ch2; lines++;
+          if (lines >= 2) { cur = ""; break; }
+        } else cur += ch2;
+      }
+      if (cur && lines < 2) ctx.fillText(cur, 40, y);
+      ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = font(500, 22);
+      ctx.fillText("作者：" + ((v.author && v.author.name) || "抖音用户"), 40, H - 170);
+      const qr = qrMatrix(url);
+      const n = qr.length, qs = 6, qd = n * qs, qx = W - 40 - qd, qy = H - 40 - qd;
+      ctx.fillStyle = "#fff"; ctx.fillRect(qx - 14, qy - 14, qd + 28, qd + 28);
+      ctx.fillStyle = "#000";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr[r][c]) ctx.fillRect(qx + c * qs, qy + r * qs, qs, qs);
+      finish();
+    };
+    if (v.cover) {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      let done = false;
+      const go = () => { if (done) return; done = true; paint(img.complete && img.naturalWidth ? img : null); };
+      img.onload = go; img.onerror = () => go();
+      img.src = v.cover;
+      setTimeout(go, 3000);
+    } else paint(null);
   }
   /* ---------------- 登录 ---------------- */
   // 直接用原站登录：隐藏覆盖层，回到抖音原站扫码，登录后点「恢复重构界面」回来
@@ -3623,7 +3884,7 @@
     if (id === "endMode") applyEndMode(state.settings.endMode, { silent: true });
     if (id === "videoFit") slides.forEach((s) => applySmartFraming(s, s._video, s.querySelector("video")));
     if (id === "hideLiveGift") pushLivePrefs();
-    if (id === "danmaku" || id === "danmakuSpeed" || id === "danmakuOpacity") {
+    if (id === "danmaku" || id === "danmakuSpeed" || id === "danmakuOpacity" || id === "danmakuFont" || id === "danmakuArea" || id === "danmakuSmart") {
       if (id === "danmaku" && !state.settings.danmaku) {
         slides.forEach(stopDanmaku);
       } else if (id === "danmaku" && state.settings.danmaku) {
@@ -4338,6 +4599,7 @@
       return;
     }
     grid.innerHTML = s.list.map((v, i) => cardHtml(v, i, false, { move: cfg.id === "collected" })).join("");
+    fadeInCardImages(grid);
   }
 
   function isAuthorProfile() {
@@ -4535,6 +4797,7 @@
       return;
     }
     grid.innerHTML = s.list.map((v, i) => cardHtml(v, i)).join("");
+    fadeInCardImages(grid);
   }
 
   async function loadAuthorProfile() {
@@ -4941,6 +5204,40 @@
       const sTab = e.target.closest("[data-search-tab]");
       if (sTab) { switchSearchTab(sTab.dataset.searchTab); return; }
 
+      const sView = e.target.closest("[data-search-view]");
+      if (sView) { applySearchView(sView.dataset.searchView); return; }
+
+      const sq = e.target.closest("[data-suggest-q]");
+      if (sq) { closeComments(); runSearch(sq.dataset.suggestQ || ""); return; }
+
+      const filterPop = $("#search-filter-pop");
+      if (filterPop && !filterPop.classList.contains("is-hidden") && !e.target.closest("#search-filter")) {
+        filterPop.classList.add("is-hidden");
+        const ft = $("[data-filter-toggle]");
+        if (ft) ft.setAttribute("aria-expanded", "false");
+      }
+      const filterToggle = e.target.closest("[data-filter-toggle]");
+      if (filterToggle) {
+        const open = filterPop && !filterPop.classList.contains("is-hidden");
+        if (filterPop) filterPop.classList.toggle("is-hidden", open);
+        filterToggle.setAttribute("aria-expanded", String(!open));
+        return;
+      }
+      const sortBtn = e.target.closest("[data-sort]");
+      if (sortBtn && state.search.active) {
+        state.search.sort = Number(sortBtn.dataset.sort) || 0;
+        $$("#search-filter-pop [data-sort]").forEach((b) => b.classList.toggle("is-on", b === sortBtn));
+        loadSearch({ reset: true });
+        return;
+      }
+      const pubBtn = e.target.closest("[data-publish]");
+      if (pubBtn && state.search.active) {
+        state.search.publish = Number(pubBtn.dataset.publish) || 0;
+        $$("#search-filter-pop [data-publish]").forEach((b) => b.classList.toggle("is-on", b === pubBtn));
+        loadSearch({ reset: true });
+        return;
+      }
+
       const moreUsers = e.target.closest("[data-users-more]");
       if (moreUsers) { loadUsers(); return; }
 
@@ -5184,6 +5481,11 @@
         }
         if (act === "comment") { openComments(v); return; }
         if (act === "share") { openShare(v); return; }
+        if (act === "search-tag" || act === "search-music" || act === "search-mix") {
+          const q = (actEl.dataset.q || "").trim();
+          if (q) { closeMenus(slide); runSearch(q); }
+          return;
+        }
         if (act === "rail-follow") { await railToggleFollow(v, actEl); return; }
         if (act === "author") {
           if (actEl.dataset.liveRoom !== undefined) {
@@ -5343,7 +5645,7 @@
       const slide = e.target.closest(".feed-item");
       if (!slide || Number(slide.dataset.index) !== activeIndex) return;
       if (state.settings.endMode === "next") {
-        goRelative(1);
+        showEndNext(slide);
       } else {
         try { e.target.currentTime = 0; e.target.play().catch(() => {}); } catch {}
       }
@@ -5518,10 +5820,24 @@
 
     // 评论
     $("#comments-close").addEventListener("click", closeComments);
+    const cTools = $("#comments-tools");
+    if (cTools) {
+      cTools.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-comment-sort]");
+        if (!b) return;
+        state.comments.sort = b.dataset.commentSort === "new" ? "new" : "hot";
+        $$("#comments-tools .comment-sort-btn").forEach((x) => x.classList.toggle("is-active", x === b));
+        renderCommentList();
+      });
+      const cSearch = $("#comment-search");
+      if (cSearch) cSearch.addEventListener("input", () => { state.comments.query = cSearch.value; renderCommentList(); });
+    }
     $("#desc-close").addEventListener("click", closeDescription);
     $("#desc-copy-selection").addEventListener("click", () => copyDescription(true));
     $("#desc-copy-all").addEventListener("click", () => copyDescription(false));
     $("#comments-body").addEventListener("click", (e) => {
+      const mn = e.target.closest(".comment-mention");
+      if (mn) { e.stopPropagation(); openMentionTarget(mn); return; }
       const imgBtn = e.target.closest("[data-comment-image]");
       if (imgBtn) {
         const img = $("#lightbox-img");
@@ -5553,7 +5869,7 @@
       const u = mention.list[Number(b.dataset.mention)];
       if (u) insertMention(u);
     });
-    $("#comment-input").addEventListener("input", pruneMentions);
+    $("#comment-input").addEventListener("input", onCommentInput);
     document.addEventListener(
       "click",
       (e) => {
@@ -5569,7 +5885,18 @@
       $("#comment-input")?.focus();
     });
     $("#comment-input").addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); submitComment(); }
+      if (e.key === "Escape" && mention.open) { e.preventDefault(); hideMentionPicker(); return; }
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        if (mention.open && mention.list.length) { insertMention(mention.list[mention.active || 0]); return; }
+        submitComment();
+      }
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && mention.open && mention.list.length) {
+        e.preventDefault();
+        const n = mention.list.length;
+        mention.active = (((mention.active || 0) + (e.key === "ArrowDown" ? 1 : -1)) % n + n) % n;
+        $$(".mention-item", $("#mention-pop")).forEach((el, i) => el.classList.toggle("is-active", i === mention.active));
+      }
     });
 
     // 弹层关闭
@@ -5583,6 +5910,8 @@
     // 分享面板
     $("#share-copy").addEventListener("click", copyShareUrl);
     $("#share-system").addEventListener("click", systemShare);
+    const sharePoster = $("#share-poster");
+    if (sharePoster) sharePoster.addEventListener("click", generateSharePoster);
 
     $("#mini-player").addEventListener("click", (e) => {
       const act = e.target.closest("[data-mini]")?.dataset.mini;

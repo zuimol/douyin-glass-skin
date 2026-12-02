@@ -117,8 +117,33 @@
       </div>
       <div class="pills" id="tag-pills"></div>
       <div class="search-tabs is-hidden" id="search-tabs">
-        <button class="search-tab is-active" data-search-tab="video" type="button">视频</button>
-        <button class="search-tab" data-search-tab="user" type="button">用户</button>
+        <div class="search-tab-row" role="tablist" aria-label="搜索类型">
+          <button class="search-tab is-active" data-search-tab="all" type="button" role="tab">综合</button>
+          <button class="search-tab" data-search-tab="video" type="button" role="tab">视频</button>
+          <button class="search-tab" data-search-tab="user" type="button" role="tab">用户</button>
+          <button class="search-tab" data-search-tab="live" type="button" role="tab">直播</button>
+        </div>
+        <div class="search-tools">
+          <div class="view-toggle" role="group" aria-label="布局">
+            <button class="search-view is-active" type="button" data-search-view="grid" title="多列">多列</button>
+            <button class="search-view" type="button" data-search-view="single" title="单列">单列</button>
+          </div>
+          <div class="search-filter" id="search-filter">
+            <button class="search-filter-btn" type="button" data-filter-toggle aria-expanded="false">筛选<svg aria-hidden="true"><use href="#i-chevron-down"/></svg></button>
+            <div class="search-filter-pop is-hidden" id="search-filter-pop">
+              <div class="filter-group"><span>排序</span>
+                <button type="button" data-sort="0" class="is-on">综合</button>
+                <button type="button" data-sort="1">最新</button>
+              </div>
+              <div class="filter-group"><span>时间</span>
+                <button type="button" data-publish="0" class="is-on">不限</button>
+                <button type="button" data-publish="1">一天</button>
+                <button type="button" data-publish="7">一周</button>
+                <button type="button" data-publish="180">半年</button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="grid" id="grid" aria-busy="true"></div>
       <div class="user-grid is-hidden" id="user-grid"></div>
@@ -173,6 +198,14 @@
       <button class="icon-btn" id="comments-close" aria-label="关闭评论"><svg><use href="#i-x"/></svg></button>
     </div>
   </div>
+  <div class="comments-tools" id="comments-tools">
+    <div class="comment-sort" role="group" aria-label="评论排序">
+      <button type="button" class="comment-sort-btn is-active" data-comment-sort="hot">最热</button>
+      <button type="button" class="comment-sort-btn" data-comment-sort="new">最新</button>
+    </div>
+    <input id="comment-search" class="comment-search" type="search" placeholder="搜索评论…" autocomplete="off" spellcheck="false" />
+  </div>
+  <div class="comments-suggest is-hidden" id="comments-suggest"></div>
   <div class="comments-body" id="comments-body"></div>
   <div class="comments-foot">
     <div class="comment-reply-bar is-hidden" id="comment-reply-bar">
@@ -252,6 +285,7 @@
           <button class="btn btn-primary btn-sm" id="share-copy"><svg><use href="#i-copy"/></svg>复制链接</button>
         </div>
         <button class="btn btn-secondary share-system" id="share-system"><svg><use href="#i-share"/></svg>分享给好友 / 群聊…</button>
+        <button class="btn btn-secondary share-poster" id="share-poster"><svg><use href="#i-copy"/></svg>生成分享图</button>
       </div>
     </div>
   </div>
