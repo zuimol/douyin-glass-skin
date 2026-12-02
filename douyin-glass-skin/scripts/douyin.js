@@ -398,6 +398,11 @@
       replyId: c.reply_id || "",
       replyToReplyId: c.reply_to_reply_id || "",
       mentions,
+      // IP 属地：不同接口字段名不一，统一取一个可读字符串
+      ipLabel: String(
+        c.ip_label || c.ipLabel || c.label_text ||
+        (c.user && (c.user.ip_location || c.user.ip_label || c.user.ipLabel)) || ""
+      ),
       images,
       author: {
         name: (c.user && c.user.nickname) || "用户",

@@ -5,7 +5,7 @@
 
 <p>
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white" />
-  <img alt="version" src="https://img.shields.io/badge/version-5.18.0-2ea44f" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.18.1-2ea44f" />
   <img alt="platform" src="https://img.shields.io/badge/Chrome%20%2F%20Edge-120%2B-0f9d58" />
   <img alt="no build" src="https://img.shields.io/badge/install-load%20unpacked-6f42c1" />
 </p>
@@ -41,7 +41,7 @@
 ### 互动
 - 点赞 / 取消点赞（视频与评论）、关注 / 取关、收藏到指定收藏夹、不感兴趣并撤销。
 - 评论抽屉：分页加载、点赞、发送、回复、子回复；抽屉边缘可拖拽调宽并记忆。
-- 评论可按**最热 / 最新**排序、按关键词搜索；评论里的 **@ 昵称是超链接**，点一下直达对方主页；评论区上方提供「你可能想搜」话题快捷搜索。
+- 评论可按**最热 / 最新**排序；评论显示 **IP 属地**；评论里的 **@ 昵称是超链接**，点一下直达对方主页；评论区上方提供「你可能想搜」的整句 / 整词搜索建议。
 - **输入框直接打 @ 就弹出好友框**，@ 后面的字符实时筛选，集成用户搜索。
 - **弹幕发送与屏蔽**：按当前播放时间发送弹幕；本地屏蔽词命中后不再滚动显示（未登录也能设置）。弹幕字号、显示区域（1/4 / 1/2 / 全屏）、智能防挡可在设置里调。
 - 玻璃迷你播放器、直播轻量预览卡（点击后才内嵌官方直播间）。

@@ -3166,8 +3166,6 @@
     c.items = [];
     c.query = "";
     hideMentionPicker();
-    const cs = $("#comment-search");
-    if (cs) cs.value = "";
     $$("#comments-tools .comment-sort-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.commentSort === c.sort));
     const cached = commentsCacheGet(video.id, 0);
     $("#comments-title").textContent = `评论 · ${fmtCount(video.stats.comment)}`;
@@ -3222,14 +3220,34 @@
     body.innerHTML = items.map((x) => commentHtml(x)).join("") + more;
   }
 
-  // 评论区上方「你可能想搜」：取视频话题作为快捷搜索
+  // 评论区上方「你可能想搜」：给出整句 / 整词形态的搜索建议（不是标签）
+  function suggestPhrases(v) {
+    const out = [];
+    const desc = String((v && v.desc) || "");
+    const clean = desc
+      .replace(/#[^\s#]+/g, " ")
+      .replace(/@[^\s@]+/g, " ")
+      .replace(/[，。,.!！?？、;；:：|/\\\n\r\t]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (clean.length >= 2) {
+      const cut = clean.slice(0, 18).replace(/[的地得]$/, "").trim();
+      if (cut.length >= 2) out.push(cut);
+    }
+    for (const t of ((v && v.tags) || [])) {
+      const s = String(t || "").replace(/^#/, "").trim();
+      if (s && s.length >= 2 && !out.includes(s)) out.push(s);
+      if (out.length >= 3) break;
+    }
+    return out.slice(0, 3);
+  }
   function renderCommentSuggest(v) {
     const box = $("#comments-suggest");
     if (!box) return;
-    const tags = ((v && v.tags) || []).filter(Boolean).slice(0, 6);
-    if (!tags.length) { box.classList.add("is-hidden"); box.innerHTML = ""; return; }
-    box.innerHTML = `<span class="label">你可能想搜</span>` +
-      tags.map((t) => `<button type="button" class="comment-suggest-link" data-suggest-q="${escapeHtml(t)}">${escapeHtml(t)}</button>`).join("");
+    const phrases = suggestPhrases(v);
+    if (!phrases.length) { box.classList.add("is-hidden"); box.innerHTML = ""; return; }
+    box.innerHTML = `<span class="label">你可能想搜：</span>` +
+      phrases.map((p) => `<button type="button" class="comment-suggest-link" data-suggest-q="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join("");
     box.classList.remove("is-hidden");
   }
 
@@ -3289,6 +3307,7 @@
           ${imagesHtml}
           <div class="comment-meta">
             <span>${escapeHtml(fmtDate(c.createTime))}</span>
+            ${c.ipLabel ? `<span class="comment-ip">${escapeHtml(c.ipLabel)}</span>` : ""}
             <button type="button" class="comment-like${c.userDigg ? " is-on" : ""}" data-comment-like data-cid="${escapeHtml(c.id)}" data-count="${c.digg || 0}" data-digg="${c.userDigg ? 1 : 0}" aria-pressed="${c.userDigg ? "true" : "false"}" title="点赞">${ICON("heart")}<span class="comment-like-count">${fmtCount(c.digg)}</span></button>
             ${replyCount}
             <button class="comment-reply-btn" data-reply-cid="${escapeHtml(replyTarget)}" data-reply-to="${escapeHtml(replyTo)}">回复</button>
@@ -5829,8 +5848,6 @@
         $$("#comments-tools .comment-sort-btn").forEach((x) => x.classList.toggle("is-active", x === b));
         renderCommentList();
       });
-      const cSearch = $("#comment-search");
-      if (cSearch) cSearch.addEventListener("input", () => { state.comments.query = cSearch.value; renderCommentList(); });
     }
     $("#desc-close").addEventListener("click", closeDescription);
     $("#desc-copy-selection").addEventListener("click", () => copyDescription(true));
