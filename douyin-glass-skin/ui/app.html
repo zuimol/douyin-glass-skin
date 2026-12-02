@@ -187,56 +187,58 @@
   </main>
 </div>
 
-<aside class="comments" id="comments" aria-hidden="true">
+<aside class="comments side-panel" id="side-panel" aria-hidden="true" data-active="desc">
   <div class="comments-resizer" data-resize-drawer aria-hidden="true"></div>
-  <div class="comments-head">
-    <div>
-      <div class="eyebrow">COMMENTS</div>
-      <h3 id="comments-title">评论</h3>
+  <div class="comments-head side-head">
+    <div class="side-tabs" role="tablist" aria-label="侧栏">
+      <button type="button" class="side-tab is-active" role="tab" data-side-tab="desc">简介</button>
+      <button type="button" class="side-tab" role="tab" data-side-tab="works">视频</button>
+      <button type="button" class="side-tab" role="tab" data-side-tab="comments">评论</button>
+      <button type="button" class="side-tab" role="tab" data-side-tab="ai"><svg aria-hidden="true"><use href="#i-sparkle"/></svg>AI</button>
     </div>
     <div class="comments-actions">
-      <button class="icon-btn" id="comments-close" aria-label="关闭评论"><svg><use href="#i-x"/></svg></button>
+      <button class="icon-btn" id="side-close" aria-label="关闭侧栏"><svg><use href="#i-x"/></svg></button>
     </div>
   </div>
-  <div class="comments-tools" id="comments-tools">
-    <div class="comment-sort" role="group" aria-label="评论排序">
-      <button type="button" class="comment-sort-btn is-active" data-comment-sort="hot">最热</button>
-      <button type="button" class="comment-sort-btn" data-comment-sort="new">最新</button>
-    </div>
-  </div>
-  <div class="comments-suggest is-hidden" id="comments-suggest"></div>
-  <div class="comments-body" id="comments-body"></div>
-  <div class="comments-foot">
-    <div class="comment-reply-bar is-hidden" id="comment-reply-bar">
-      <span>回复 <b id="comment-reply-name"></b></span>
-      <button type="button" id="comment-reply-cancel" title="取消回复">取消</button>
-    </div>
-    <div class="mention-pop is-hidden" id="mention-pop" role="listbox" aria-label="提到好友"></div>
-    <div class="comment-input">
-      <button type="button" class="comment-at" id="comment-at" title="提到好友" aria-label="提到好友">@</button>
-      <input id="comment-input" type="text" maxlength="500" placeholder="说点什么…" autocomplete="off" />
-      <button class="btn btn-primary" id="comment-send">发送</button>
-    </div>
-  </div>
-</aside>
 
-<aside class="comments desc-drawer" id="desc-drawer" aria-hidden="true">
-  <div class="comments-resizer" data-resize-drawer aria-hidden="true"></div>
-  <div class="comments-head">
-    <div>
-      <div class="eyebrow">CAPTION</div>
-      <h3 id="desc-title">视频简介</h3>
+  <div class="side-pane side-pane-comments" data-pane="comments">
+    <div class="comments-tools" id="comments-tools">
+      <div class="comments-suggest is-hidden" id="comments-suggest"></div>
+      <div class="comment-sort" role="group" aria-label="评论排序">
+        <button type="button" class="comment-sort-btn is-active" data-comment-sort="hot">最热</button>
+        <button type="button" class="comment-sort-btn" data-comment-sort="new">最新</button>
+      </div>
     </div>
-    <div class="comments-actions">
-      <button class="icon-btn" id="desc-close" aria-label="关闭简介"><svg><use href="#i-x"/></svg></button>
+    <div class="comments-body" id="comments-body"></div>
+    <div class="comments-foot">
+      <div class="comment-reply-bar is-hidden" id="comment-reply-bar">
+        <span>回复 <b id="comment-reply-name"></b></span>
+        <button type="button" id="comment-reply-cancel" title="取消回复">取消</button>
+      </div>
+      <div class="mention-pop is-hidden" id="mention-pop" role="listbox" aria-label="提到好友"></div>
+      <div class="comment-input">
+        <button type="button" class="comment-at" id="comment-at" title="提到好友" aria-label="提到好友">@</button>
+        <input id="comment-input" type="text" maxlength="500" placeholder="说点什么…" autocomplete="off" />
+        <button class="btn btn-primary" id="comment-send">发送</button>
+      </div>
     </div>
   </div>
-  <div class="comments-body desc-body" id="desc-body"></div>
-  <div class="comments-foot desc-foot">
-    <div class="desc-actions">
-      <button class="btn btn-secondary btn-sm" id="desc-copy-selection"><svg><use href="#i-copy"/></svg>复制选中</button>
-      <button class="btn btn-primary btn-sm" id="desc-copy-all"><svg><use href="#i-copy"/></svg>复制全部</button>
+
+  <div class="side-pane side-pane-desc" data-pane="desc">
+    <div class="comments-body desc-body" id="desc-body"></div>
+    <div class="comments-foot desc-foot">
+      <div class="desc-actions">
+        <button class="btn btn-secondary btn-sm" id="desc-ai"><svg><use href="#i-sparkle"/></svg>AI 总结</button>
+      </div>
     </div>
+  </div>
+
+  <div class="side-pane side-pane-ai" data-pane="ai">
+    <div class="comments-body ai-body" id="ai-body"></div>
+  </div>
+
+  <div class="side-pane side-pane-works" data-pane="works">
+    <div class="comments-body works-body" id="works-body"></div>
   </div>
 </aside>
 

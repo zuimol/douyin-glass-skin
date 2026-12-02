@@ -27,6 +27,14 @@
       def: true,
     },
     {
+      id: "skipAI",
+      group: "播放",
+      type: "toggle",
+      label: "过滤 AI 生成视频",
+      desc: "带「内容由 AI 生成 / 疑似 AI 生成」声明的视频自动跳过",
+      def: false,
+    },
+    {
       id: "skipWatched",
       group: "播放",
       type: "toggle",
@@ -62,11 +70,12 @@
       type: "select",
       label: "视频缩放",
       desc: "画面在竖屏舞台里如何适配，完整显示不裁切",
-      def: "contain",
+      def: "smart",
+      hidden: true,
       options: [
         { value: "contain", label: "完整显示" },
         { value: "cover", label: "铺满裁切" },
-        { value: "smart", label: "横屏铺满" },
+        { value: "smart", label: "自动" },
       ],
     },
     {
@@ -117,6 +126,14 @@
       type: "toggle",
       label: "弹幕",
       desc: "在视频画面上滚动显示弹幕",
+      def: true,
+    },
+    {
+      id: "danmakuInput",
+      group: "互动",
+      type: "toggle",
+      label: "发弹幕输入框",
+      desc: "视频底部中央的弹幕输入；关闭后不显示，画面更干净",
       def: true,
     },
     {
@@ -226,7 +243,7 @@
   const BY_ID = new Map(FEATURES.map((f) => [f.id, f]));
 
   function defaults() {
-    const out = { volume: 0.7, rate: 1 };
+    const out = { volume: 0.7, rate: 1, _fitMigrated: false };
     for (const f of FEATURES) out[f.id] = f.def;
     return out;
   }
@@ -250,7 +267,15 @@
 
   function load() {
     try {
-      return merge(JSON.parse(localStorage.getItem(KEY) || "null"));
+      const raw = JSON.parse(localStorage.getItem(KEY) || "null");
+      // 一次性迁移：旧版本默认「完整显示」会让很多竖屏/带黑边的视频大黑边；
+      // 新行为改为「自动」，仅在首次升级时生效，之后用户仍可手动切回「完整」。
+      if (raw && typeof raw === "object" && raw._fitMigrated !== true && raw.videoFit === "contain") {
+        raw.videoFit = "smart";
+      }
+      const out = merge(raw);
+      out._fitMigrated = true;
+      return out;
     } catch {
       return defaults();
     }

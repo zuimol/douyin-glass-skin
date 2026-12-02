@@ -37,6 +37,8 @@
     suggestWords: (id) =>
       `/aweme/v1/web/api/suggest_words/?business_id=30069&rsp_source=inbox&from_group_id=${encodeURIComponent(id)}` +
       `&penetrate_params=${encodeURIComponent('{"pre_query_ids":""}')}&${BASE}`,
+    // 视频「AI 总结」：抖音花火 AI 助手 SSE 接口（POST，token 固定为 search），返回 text/event-stream
+    flowerStream: `/aweme/v1/flower/stream/?count=5&cursor=0&token=search`,
     comments: (id, cursor) =>
       `/aweme/v1/web/comment/list/?aweme_id=${encodeURIComponent(id)}&cursor=${cursor}&count=20&item_type=0&${BASE}`,
     replies: (id, cid, cursor) =>
@@ -321,8 +323,23 @@
     const live = isLive(a);
     const room = live ? liveRoomOf(a) : null;
     const qualities = images.length || live ? [] : buildQualities(v);
+    // AI 生成标识：来自 risk_infos（type 44「内容由 AI 生成」/ type 47「疑似使用了 AI 生成技术」）；
+    // type 336 是「个人观点」等非 AI 声明，需排除，避免误标。
+    const ri = Array.isArray(a.risk_infos) ? a.risk_infos[0] : a.risk_infos;
+    let aiGenerated = false;
+    let aiLabel = "";
+    if (ri && (ri.warn === true || ri.type === 44 || ri.type === 47)) {
+      const c = String(ri.content || "");
+      const looksAI = ri.type === 44 || ri.type === 47 || /AI|人工智能|AIGC/i.test(c);
+      if (looksAI) {
+        aiGenerated = true;
+        aiLabel = c.trim() || "疑似使用了 AI 生成技术";
+      }
+    }
     return {
       id: a.aweme_id || (room && (room.roomId || room.webRid)) || "",
+      aiGenerated,
+      aiLabel,
       kind: images.length ? "images" : "video",
       awemeType: a.aweme_type || 0,
       desc: a.desc || a.item_title || (room && room.title) || "",
@@ -401,6 +418,9 @@
       replies: c.reply_comment_total || 0,
       replyId: c.reply_id || "",
       replyToReplyId: c.reply_to_reply_id || "",
+      // 楼中楼回复的目标昵称（回复某条子评论时用于「昵称 ▸ 被回复人」展示）
+      replyToName: String((c.reply_to_user && (c.reply_to_user.nickname || c.reply_to_user.name)) || c.reply_to_username || ""),
+      replyToUid: String(c.reply_to_userid || (c.reply_to_user && c.reply_to_user.uid) || ""),
       mentions,
       // IP 属地：不同接口字段名不一，统一取一个可读字符串
       ipLabel: String(
@@ -637,6 +657,102 @@
     throw lastErr;
   }
 
+  // 取原始文本（用于 SSE / 非 JSON 响应）
+  async function getText(path, init) {
+    await waitBridge(5000);
+    const m = await bridgeFetch(path, init);
+    if (m.error) { const e = new Error("接口请求失败：" + m.error); e.code = "BRIDGE"; throw e; }
+    if (m.status && m.status !== 200) { const e = new Error("接口 HTTP " + m.status); e.code = m.status; throw e; }
+    return m.text || "";
+  }
+
+  // 视频 AI 总结：POST 到花火 AI 助手，解析 SSE 得到结构化摘要
+  function buildFlowerBody(id) {
+    const q = "总结当前视频内容";
+    const gid = String(id);
+    return {
+      count: 5, cursor: 0, token: "search", ai_page_type: "ai_chat",
+      ai_search_enter_from_group_id: gid, search_channel: "aweme_ai_chat",
+      enable_ai_tab_new_framework: 1, need_integration_card: 1, ai_chat_message_use_lynx: 1,
+      version_code: "32.1.0", enter_method: "video_summary", enter_from: "comment_ai_analysis",
+      search_type: "ai_chat_search", aid: "6383", keyword: q,
+      search_source: "comment_ai_analysis_first_default", use_container_protocol: 1,
+      query: q, use_a2ui_protocol: 1,
+      extra: {
+        appId: "6383", itemId: gid, duration: "0", query: q,
+        client_server_extra: '{"ask_ai_client_config":"{\\"need_personal_summary\\":\\"\\"}"}',
+        yumme_scene: "video_summary",
+      },
+      page_name: "comment_ai_analysis", related_gid: gid, conversation_rank: 1,
+      pre_search_id: "", is_user_triggered: 0, scene: "comment_2tab", need_personal_recommend: 1,
+      device_platform: "web", search_unique_id: String(Date.now()),
+    };
+  }
+
+  async function videoSummary(id) {
+    const text = await getText(PATHS.flowerStream, {
+      method: "POST",
+      body: JSON.stringify(buildFlowerBody(id)),
+      contentType: "application/json",
+    });
+    return parseFlowerSse(text);
+  }
+
+  // 从 SSE 文本中找最长的一段 updateDataModel.value（即累计后的摘要正文），再结构化为 {intro, chapters[], outro, text}
+  function parseFlowerSse(text) {
+    let best = "";
+    const collect = (o) => {
+      if (!o || typeof o !== "object") return;
+      if (Array.isArray(o)) { o.forEach(collect); return; }
+      if (o.updateDataModel && typeof o.updateDataModel.value === "string" && o.updateDataModel.value.length > best.length) best = o.updateDataModel.value;
+      for (const k in o) collect(o[k]);
+    };
+    for (const ev of String(text || "").split("\n\n")) {
+      const dl = ev.split("\n").find((l) => l.startsWith("data:"));
+      if (!dl) continue;
+      try { collect(JSON.parse(dl.slice(5))); } catch (e) {}
+    }
+    return parseSummaryValue(best);
+  }
+
+  function parseSummaryValue(raw) {
+    raw = String(raw || "");
+    const clean = (s) => String(s || "")
+      .replace(/<mark>/g, "").replace(/<\/mark>/g, "")
+      .replace(/<[^>]+>/g, "")
+      .replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    if (!raw) return { text: "", intro: "", chapters: [], outro: "" };
+    // 章节标记：<timestamp-title timestamp="00:00" title="..."></timestamp-title>
+    const segs = raw.split(/<timestamp-title\b[^>]*><\/timestamp-title>/g);
+    const tags = [];
+    const re = /<timestamp-title\b([^>]*)><\/timestamp-title>/g;
+    let m;
+    while ((m = re.exec(raw))) {
+      const attrs = m[1] || "";
+      tags.push({
+        ts: (attrs.match(/timestamp="([^"]*)"/) || [])[1] || "",
+        title: (attrs.match(/title="([^"]*)"/) || [])[1] || "",
+      });
+    }
+    const intro = clean(segs[0]);
+    const chapters = [];
+    for (let i = 0; i < tags.length; i++) {
+      const body = clean(segs[i + 1] || "");
+      if (body) chapters.push({ ts: tags[i].ts, title: tags[i].title, text: body });
+    }
+    let outro = "";
+    if (chapters.length) {
+      const last = chapters[chapters.length - 1];
+      const paras = last.text.split(/\n{2,}/);
+      const tail = paras[paras.length - 1] || "";
+      if (paras.length > 1 && /[？?]$/.test(tail.trim()) && tail.trim().length < 100) {
+        outro = paras.pop().trim();
+        last.text = paras.join("\n\n");
+      }
+    }
+    return { text: clean(raw), intro, chapters, outro };
+  }
+
   let loginCache = { at: 0, value: null, user: null };
   async function checkLogin(force) {
     const now = Date.now();
@@ -662,6 +778,8 @@
     extractList,
     statusError,
     getJson,
+    getText,
+    videoSummary,
     checkLogin,
     enableBridge,
   };

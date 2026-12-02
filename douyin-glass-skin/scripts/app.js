@@ -163,6 +163,10 @@
     comments: { video: null, cursor: 0, hasMore: false, loading: false, gen: 0, items: [], sort: "hot", query: "", reply: { id: "", to: "", name: "" }, mentions: [] },
     share: { video: null },
     desc: { video: null },
+    ai: { video: null, gen: 0, data: null, loading: false },
+    side: { video: null, tab: "comments" },
+    works: { video: null, secUid: "", list: [], cursor: 0, hasMore: true, loading: false, error: null, gen: 0 },
+    worksOrigin: null,
   };
 
   /* ---------------- 基础工具 ---------------- */
@@ -444,6 +448,12 @@
       }
       words = [...new Set(words.filter(Boolean))].slice(0, 4);
       return { list: words, label };
+    }
+    if (p === "/api/ai-summary") {
+      const id = u.searchParams.get("id");
+      if (!id) throw bad("APP", "缺少视频 id");
+      const data = await DGX.videoSummary(id);
+      return data || { text: "", intro: "", chapters: [], outro: "" };
     }
     if (p === "/api/comments") {
       const id = u.searchParams.get("id");
@@ -933,8 +943,7 @@
       }
       hideDislikeUndo();
       // 离开沉浸流时收起右侧抽屉，避免布局偏移残留
-      if ($("#comments")?.classList.contains("is-open")) closeComments();
-      if ($("#desc-drawer")?.classList.contains("is-open")) closeDescription();
+      if ($("#side-panel")?.classList.contains("is-open")) closeSidePanel();
       const r = root();
       if (r) { r.classList.remove("is-bare"); r.classList.remove("is-auto-hide"); }
       clearTimeout(chromeIdleTimer);
@@ -1569,6 +1578,7 @@
   const skippedIds = new Set();
   // 主动点开的直播间不受「跳过直播」设置影响（信息流里仍按设置跳过）
   const forcedLiveIds = new Set();
+  const brokenIds = new Set(); // 运行期确认无法播放的视频，永久从流里剔除，不再出现
   let liveEntrySeq = 0;
 
   function openLiveRoom(v) {
@@ -1688,6 +1698,15 @@
       if (idx !== curIdx && feedScroll) {
         feedScroll.scrollTop = idx * feedScroll.clientHeight;
         requestAnimationFrame(() => activateSlide(idx));
+        return;
+      }
+    }
+    // 从「作品」标签临时打开的作者作品流：返回到进入前的视频流，而不是掉回精选页
+    if (state.worksOrigin) {
+      const o = state.worksOrigin;
+      state.worksOrigin = null;
+      if (o && o.list && o.list.length) {
+        openFeed(o.list, Math.min(o.index || 0, o.list.length - 1), o.mode, o.returnView);
         return;
       }
     }
@@ -1822,12 +1841,10 @@
     const rateOptions = [0.5, 0.75, 1, 1.25, 1.5, 2]
       .map((r) => `<button class="vc-opt ${Math.abs(r - (state.settings.rate || 1)) < 1e-6 ? "is-on" : ""}" data-rate="${r}">${fmtRate(r)}</button>`)
       .join("");
-    const endMode = state.settings.endMode === "next" ? "next" : "loop";
-    const endLabel = endMode === "next" ? "下一条" : "循环";
-    const endOptions = `
-              <button class="vc-opt ${endMode === "loop" ? "is-on" : ""}" data-end="loop">循环播放</button>
-              <button class="vc-opt ${endMode === "next" ? "is-on" : ""}" data-end="next">播完下一条</button>`;
     const vol = Math.round(Math.min(1, Math.max(0, Number(state.settings.volume ?? 0.7))) * 100);
+    const fit = state.settings.videoFit || "smart";
+    const fitLabels = { contain: "完整", cover: "裁切", smart: "自动" };
+    const fitLabel = fitLabels[fit] || "自动";
 
     const controls = isImages ? "" : `
           <div class="feed-controls">
@@ -1846,14 +1863,16 @@
               <button class="vc-text" data-open="quality" title="清晰度">${escapeHtml(qLabel)}</button>
               <div class="vc-pop">${qOptions}</div>
             </div>
-            <div class="vc-menu" data-menu="end">
-              <button class="vc-text" data-open="end" title="播放结束后">${endLabel}</button>
-              <div class="vc-pop">${endOptions}</div>
+            <div class="vc-menu" data-menu="fit">
+              <button class="vc-text" data-open="fit" title="画面缩放">${fitLabel}</button>
+              <div class="vc-pop">
+                <button class="vc-opt ${fit === "contain" ? "is-on" : ""}" data-fit="contain">完整</button>
+                <button class="vc-opt ${fit === "cover" ? "is-on" : ""}" data-fit="cover">裁切</button>
+                <button class="vc-opt ${fit === "smart" ? "is-on" : ""}" data-fit="smart">自动</button>
+              </div>
             </div>
             <button class="vc-btn" data-act="pip" title="画中画" aria-label="画中画">${ICON("pip")}</button>
             <button class="vc-btn ${state.settings.danmaku ? "is-on" : ""}" data-act="danmaku" title="弹幕" aria-label="弹幕">${ICON("danmaku")}</button>
-            <button class="vc-text vc-dm-send" data-act="danmaku-send" title="发弹幕 / 屏蔽词">发弹幕</button>
-            <button class="vc-btn" data-act="audio-only" title="音频模式" aria-label="音频模式">${ICON("music")}</button>
             <button class="vc-btn" data-act="bare" title="沉浸模式" aria-label="沉浸模式">${ICON("theater")}</button>
             <button class="vc-btn" data-act="fullscreen" title="全屏" aria-label="全屏">${ICON("maximize")}</button>
           </div>`;
@@ -1891,9 +1910,8 @@
             ${v.mix && v.mix.name ? `<div class="feed-tags"><button type="button" class="feed-chip" data-act="search-mix" data-q="${escapeHtml(v.mix.name)}" title="查看合集">${ICON("list")}合集 · ${escapeHtml(v.mix.name)}</button></div>` : ""}
             <div class="feed-desc-row">
               <p class="feed-desc">${escapeHtml(v.desc || "无标题")}</p>
-              <button class="feed-copy" data-act="copy-desc" title="复制简介" aria-label="复制简介">${ICON("copy")}</button>
             </div>
-            ${(v.tags && v.tags.length) ? `<div class="feed-tags">${v.tags.slice(0, 4).map((t) => `<button type="button" class="feed-chip" data-act="search-tag" data-q="${escapeHtml(t)}" title="查看话题">#${escapeHtml(t)}</button>`).join("")}</div>` : ""}
+            ${(v.aiGenerated || (v.tags && v.tags.length)) ? `<div class="feed-tags">${v.aiGenerated ? `<span class="feed-chip feed-ai" title="${escapeHtml(v.aiLabel || "疑似使用了 AI 生成技术")}">${ICON("sparkle")}${escapeHtml(v.aiLabel || "疑似使用了 AI 生成技术")}</span>` : ""}${(v.tags || []).slice(0, 4).map((t) => `<button type="button" class="feed-chip" data-act="search-tag" data-q="${escapeHtml(t)}" title="查看话题">#${escapeHtml(t)}</button>`).join("")}</div>` : ""}
             <button type="button" class="feed-music" data-act="search-music" data-q="${escapeHtml((v.music && v.music.title) || "原声")}" title="查看同款音乐">
               <span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
               ${ICON("music")}
@@ -1901,6 +1919,10 @@
             </button>
           </div>
           ${controls}
+          ${(!v.live && !isImages) ? `<div class="feed-dm-bar">
+            <input class="feed-dm-input" data-dm-input type="text" maxlength="50" placeholder="发弹幕…" autocomplete="off" />
+            <button class="feed-dm-btn" data-act="dm-send-inline" type="button">发送</button>
+          </div>` : ""}
           ${isImages ? "" : `<div class="progress" data-act="seek"><div class="progress-heat" aria-hidden="true"></div><div class="progress-track"><div class="progress-fill"></div></div><div class="progress-tip" aria-hidden="true"></div></div>`}
         </div>
       </section>`;
@@ -2296,28 +2318,31 @@
     for (const v of list) {
       const skipAd = v.promo && state.settings.skipPromo;
       const skipLive = v.live && state.settings.skipLive && !forcedLiveIds.has(v.id);
+      const skipAI = v.aiGenerated && state.settings.skipAI;
+      const broken = brokenIds.has(v.id);
       // 直播卡片没有 video/play，但有封面，不能按「不可播放」剔除
       const noMedia = v.live
         ? false
         : v.kind === "images"
         ? !(v.images && v.images.length)
         : !(v.play || (v.quality && v.quality.length));
-      if (skipAd || skipLive || noMedia) { removed++; continue; }
+      if (skipAd || skipLive || skipAI || broken || noMedia) { removed++; continue; }
       out.push(v);
     }
     return { list: out, removed };
   }
 
-  function openFeed(list, index = 0, mode, returnView) {
+  function openFeed(list, index = 0, mode, returnView, opts = {}) {
     stopMiniPlayer({ restore: false });
+    state.worksOrigin = null; // 新的顶层信息流：清除「作品」临时流的返回点
     const clean = dedupeVideos(list).filter((v) => !state.disliked.has(v.id));
-    if (!clean.length) { toast("没有可播放的内容", "error"); return; }
+    if (!clean.length) { if (!opts.quiet) toast("没有可播放的内容", "error"); return; }
     const targetId = clean[index] && clean[index].id;
     const filtered = filterFeedItems(clean);
-    if (!filtered.list.length) { toast("这些内容暂时无法播放", "error"); return; }
+    // 首批全是推广/直播/暂无地址时静默返回，交给调用方继续补拉（如推荐流 fillRecommend），不弹提示
+    if (!filtered.list.length) { if (!opts.quiet) toast("这些内容暂时无法播放", "error"); return; }
     const start = targetId ? filtered.list.findIndex((v) => v.id === targetId) : -1;
     index = start >= 0 ? start : Math.min(index, filtered.list.length - 1);
-    if (filtered.removed) toast(`已跳过 ${filtered.removed} 条推广 / 直播 / 不可播放内容`);
     if (mode) state.feed.mode = mode;
     state.feed.domMode = state.feed.mode;
     state.feedReturn = returnView || "discover";
@@ -2496,11 +2521,21 @@
     let w = Number(v && v.width) || 0;
     let h = Number(v && v.height) || 0;
     if ((!w || !h) && videoEl && videoEl.videoWidth) { w = videoEl.videoWidth; h = videoEl.videoHeight; }
-    const landscape = w > 0 && h > 0 && w / h > 1.15;
-    const fit = state.settings.videoFit || "contain";
-    // contain：完整显示不裁切（默认）；cover：铺满舞台裁切；smart：只对横屏素材铺满
-    stage.classList.toggle("is-cover", fit === "cover");
-    stage.classList.toggle("is-landscape", fit === "smart" && landscape);
+    const fit = state.settings.videoFit || "smart";
+    // 完整(contain) / 铺满(cover) / 自动(smart)
+    let cover = fit === "cover";
+    if (fit === "smart" && w > 0 && h > 0) {
+      const sw = stage.clientWidth, sh = stage.clientHeight;
+      if (sw > 0 && sh > 0) {
+        const va = w / h, sa = sw / sh;
+        const fillRatio = va > sa ? sa / va : va / sa; // 1=正好同比例，越小黑边/比例差越大
+        // 自动：只在「轻微裁切就能补齐」时铺满（裁掉不超过 ~13%）。
+        // 比例差得多（如方形视频放进竖屏）时，一边其实已经占满窗口，再放大只会多裁掉内容，
+        // 这时保持完整、绝不继续放大。
+        cover = fillRatio >= 0.87;
+      }
+    }
+    stage.classList.toggle("is-cover", cover);
   }
 
   // 自动跳过无法播放的视频：命中错误 / 长时间无画面时滚到下一条，避免卡死当前一条
@@ -2538,16 +2573,20 @@
     if (slide._autoSkipped) return;
     slide._autoSkipped = true;
     if (activeIndex !== index || state.view !== "feed") return;
+    const v = slide._video || {};
+    // 静默处理：把它标记为坏片并从流里直接移除，不弹任何提示，避免打断观看
+    const purge = () => {
+      if (v.id) brokenIds.add(v.id);
+      if (state.view !== "feed") return;
+      if (slides[index] === slide) removeFeedItem(v.id);
+      else if (v.id) removeFeedItem(v.id);
+    };
     if (reason === "error") {
-      // 先尝试刷新一次播放地址（可能是地址过期），刷新成功后不跳
-      refreshVideoSource(slide).then((ok) => {
-        if (ok) { slide._autoSkipped = false; return; }
-        if (activeIndex === index) { toast("该视频无法播放，已跳到下一条"); goRelative(1); }
-      });
+      // 先尝试刷新一次播放地址（可能只是地址过期），成功就不动
+      refreshVideoSource(slide).then((ok) => { if (ok) { slide._autoSkipped = false; return; } purge(); }).catch(purge);
       return;
     }
-    toast("该视频加载超时，已跳到下一条");
-    goRelative(1);
+    purge();
   }
 
   function activateSlide(index) {
@@ -2635,12 +2674,20 @@
       }, 3000);
     }
     // 评论关闭时空闲预取当前视频首屏；开着时由 openComments 负责，避免重复请求
-    const commentsOpen = $("#comments").classList.contains("is-open");
+    const sp = $("#side-panel");
+    const sideOpen = !!sp && sp.classList.contains("is-open");
+    const sideTab = sideOpen ? sp.dataset.active : "";
+    const commentsOpen = sideOpen && sideTab === "comments";
     if (!commentsOpen) prefetchComments(v);
-    // 简介抽屉开着时切换视频：内容跟着换成当前视频的
-    if ($("#desc-drawer").classList.contains("is-open") && state.desc.video?.id !== v.id) {
-      state.desc.video = v;
-      renderDescription(v);
+    // 统一侧栏开着时切换视频：当前标签页内容跟着换成当前视频的
+    if (sideOpen && sideTab === "desc" && state.desc.video?.id !== v.id) {
+      openDescription(v);
+    }
+    if (sideOpen && sideTab === "ai" && state.ai.video?.id !== v.id && v && v.id && !v.live && v.kind !== "images") {
+      openAISummary(v);
+    }
+    if (sideOpen && sideTab === "works" && v && v.id && state.works.secUid !== (v.author && v.author.secUid)) {
+      openWorks(v);
     }
     // 评论区开着时切换视频：评论跟着换成当前视频的
     if (state.settings.commentsFollow && v && v.id && !v.live && commentsOpen && state.comments.video?.id !== v.id) {
@@ -3208,8 +3255,125 @@
     const nv = next && next._video;
     if (!nv || !nv.id) return;
     setTimeout(() => {
-      if ($("#comments").classList.contains("is-open") && state.comments.video?.id !== nv.id) prefetchComments(nv);
+      const sp = $("#side-panel");
+      if (sp && sp.classList.contains("is-open") && sp.dataset.active === "comments" && state.comments.video?.id !== nv.id) prefetchComments(nv);
     }, 600);
+  }
+
+  /* ---------------- 统一侧栏：AI / 评论 / 简介 / 作品 ---------------- */
+  function sidePanelEl() { return $("#side-panel"); }
+
+  function openSidePanel(video, tab) {
+    const el = sidePanelEl();
+    if (!el) return;
+    if (video) state.side.video = video;
+    state.side.tab = tab;
+    el.dataset.active = tab;
+    el.classList.add("is-open");
+    el.setAttribute("aria-hidden", "false");
+    $$(".side-tab", el).forEach((b) => {
+      const on = b.dataset.sideTab === tab;
+      b.classList.toggle("is-active", on);
+      b.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    root()?.classList.add("is-comments");
+  }
+
+  function closeSidePanel() {
+    closeComments();
+    closeDescription();
+    closeAISummary();
+    closeWorks();
+    const el = sidePanelEl();
+    if (el) { el.classList.remove("is-open"); el.setAttribute("aria-hidden", "true"); }
+    root()?.classList.remove("is-comments");
+  }
+
+  function switchSideTab(tab) {
+    const video = state.side.video;
+    if (!video) return;
+    if (tab === "ai") return openAISummary(video);
+    if (tab === "desc") return openDescription(video);
+    if (tab === "works") return openWorks(video);
+    return openComments(video);
+  }
+
+  /* ---------------- 作者作品 ---------------- */
+  function workItemHtml(v, i) {
+    const dur = v.kind === "images" ? "图文" : fmtDuration(v.durationMs);
+    const cover = v.cover ? `<img src="${escapeHtml(v.cover)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : "";
+    return `<button type="button" class="work-item" data-work-index="${i}" title="${escapeHtml(v.desc || "")}">
+      <span class="work-thumb">${cover}<b class="work-dur">${escapeHtml(dur)}</b></span>
+      <span class="work-info">
+        <span class="work-title">${escapeHtml(v.desc || "无标题")}</span>
+        <span class="work-stats">${ICON("heart")}${fmtCount(v.stats.digg)}${ICON("message")}${fmtCount(v.stats.comment)}</span>
+      </span>
+    </button>`;
+  }
+
+  function renderWorks() {
+    const body = $("#works-body");
+    if (!body) return;
+    const w = state.works;
+    if (w.loading && !w.list.length) { body.innerHTML = `<div class="comments-loading">正在读取作品…</div>`; return; }
+    if (w.error && !w.list.length) {
+      body.innerHTML = `<div class="empty" style="margin:40px auto 0"><span class="empty-icon">${ICON("x")}</span><h2>作品读取失败</h2><p>${escapeHtml(w.error.message || "接口返回异常")}</p></div>`;
+      return;
+    }
+    if (!w.list.length) {
+      body.innerHTML = `<div class="empty" style="margin:40px auto 0"><span class="empty-icon">${ICON("play")}</span><h2>还没有发布作品</h2></div>`;
+      return;
+    }
+    body.innerHTML = w.list.map((v, i) => workItemHtml(v, i)).join("")
+      + (w.hasMore ? `<button type="button" class="btn btn-secondary btn-sm works-more" data-works-more="1">加载更多</button>` : "");
+  }
+
+  async function openWorks(video) {
+    if (!video || !video.author || !video.author.secUid) { toast("无法获取该作者作品"); return; }
+    const sec = video.author.secUid;
+    closeComments();
+    closeDescription();
+    closeAISummary();
+    const w = state.works;
+    const same = w.secUid === sec && w.list.length;
+    openSidePanel(video, "works");
+    if (same) { renderWorks(); return; }
+    w.video = video;
+    w.secUid = sec;
+    w.list = [];
+    w.cursor = 0;
+    w.hasMore = true;
+    w.error = null;
+    w.loading = true;
+    w.gen = (w.gen || 0) + 1;
+    renderWorks();
+    await loadWorks(w.gen);
+  }
+
+  async function loadWorks(gen) {
+    const w = state.works;
+    if (w.loading && w.list.length) return;
+    w.loading = true;
+    try {
+      const d = await api(`/api/user?sec=${encodeURIComponent(w.secUid)}&cursor=${w.cursor || 0}`);
+      if (gen !== w.gen) return;
+      const seen = new Set(w.list.map((x) => x.id));
+      w.list = w.list.concat((d.list || []).filter((x) => !seen.has(x.id)));
+      w.cursor = d.cursor || 0;
+      w.hasMore = !!d.hasMore;
+      w.error = null;
+    } catch (e) {
+      if (gen === w.gen) w.error = e;
+    } finally {
+      if (gen === w.gen) { w.loading = false; renderWorks(); }
+    }
+  }
+
+  function closeWorks() {
+    const w = state.works;
+    w.gen = (w.gen || 0) + 1;
+    w.loading = false;
+    w.error = null;
   }
 
   /* ---------------- 简介抽屉 ---------------- */
@@ -3243,38 +3407,19 @@
   function openDescription(v) {
     if (!v) return;
     closeComments();
+    closeAISummary();
     state.desc.video = v;
     renderDescription(v);
-    $("#desc-drawer").classList.add("is-open");
-    $("#desc-drawer").setAttribute("aria-hidden", "false");
-    root()?.classList.add("is-desc");
+    openSidePanel(v, "desc");
   }
 
   function closeDescription() {
     state.desc.video = null;
-    $("#desc-drawer")?.classList.remove("is-open");
-    $("#desc-drawer")?.setAttribute("aria-hidden", "true");
-    root()?.classList.remove("is-desc");
-  }
-
-  async function copyDescription(selectionOnly) {
-    const v = state.desc.video;
-    const sel = selectedText().trim();
-    const text = selectionOnly ? sel : String((v && v.desc) || "").trim();
-    if (!text) {
-      toast(selectionOnly ? "请先用鼠标选中要复制的文字" : "这条视频没有简介");
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      toast(selectionOnly ? "已复制选中的文字" : "简介已复制");
-    } catch {
-      toast(text);
-    }
   }
 
   async function openComments(video) {
     closeDescription();
+    closeAISummary();
     const c = state.comments;
     c.gen = (c.gen || 0) + 1;
     c.video = video;
@@ -3288,13 +3433,12 @@
     hideMentionPicker();
     $$("#comments-tools .comment-sort-btn").forEach((b) => b.classList.toggle("is-active", b.dataset.commentSort === c.sort));
     const cached = commentsCacheGet(video.id, 0);
-    $("#comments-title").textContent = `评论 · ${fmtCount(video.stats.comment)}`;
+    const cTitle = $("#comments-title");
+    if (cTitle) cTitle.textContent = `评论 · ${fmtCount(video.stats.comment)}`;
     renderCommentSuggest(video);
     $("#comments-body").innerHTML = cached ? "" : `<div class="comments-loading">正在读取评论…</div>`;
     $("#comments-body").scrollTop = 0;
-    $("#comments").classList.add("is-open");
-    $("#comments").setAttribute("aria-hidden", "false");
-    root()?.classList.add("is-comments");
+    openSidePanel(video, "comments");
     await loadComments(c.gen);
     prefetchNextComments();
   }
@@ -3399,6 +3543,11 @@
     const replyCount = isReply && c.replies > 0 ? `<span>${c.replies} 条回复</span>` : "";
     const replyTarget = isReply ? (c.replyId || parentId) : c.id;
     const replyTo = isReply ? c.id : "";
+    // 楼中楼：回复某条子评论时，昵称右侧用三角箭头指向被回复人
+    const replyToName = isReply ? String(c.replyToName || "").trim() : "";
+    const nameHtml = `${escapeHtml(c.author.name)}${replyToName && replyToName !== c.author.name
+      ? `<span class="reply-arrow" aria-hidden="true">▸</span><span class="reply-target">${escapeHtml(replyToName)}</span>`
+      : ""}`;
     const imgs = Array.isArray(c.images) ? c.images : [];
     const imagesHtml = imgs.length
       ? `<div class="comment-images">${imgs
@@ -3409,7 +3558,7 @@
       <div class="comment${isReply ? " is-reply" : ""}" data-cid="${escapeHtml(c.id)}" data-reply-name="${escapeHtml(c.author.name)}">
         ${c.author.avatar ? `<img src="${escapeHtml(c.author.avatar)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : ""}
         <div class="comment-main">
-          <div class="comment-name">${escapeHtml(c.author.name)}</div>
+          <div class="comment-name">${nameHtml}</div>
           ${c.text ? `<p class="comment-text">${commentTextHtml(c)}</p>` : ""}
           ${imagesHtml}
           <div class="comment-meta">
@@ -3492,9 +3641,74 @@
     clearCommentReply();
     state.comments.mentions = [];
     hideMentionPicker();
-    $("#comments").classList.remove("is-open");
-    $("#comments").setAttribute("aria-hidden", "true");
-    root()?.classList.remove("is-comments");
+  }
+
+  /* ---------------- AI 视频总结 ---------------- */
+  async function openAISummary(video) {
+    if (!video || !video.id) return;
+    if (video.live || video.kind === "images") { toast("这条视频暂不支持 AI 总结"); return; }
+    closeComments();
+    closeDescription();
+    const a = state.ai;
+    a.gen = (a.gen || 0) + 1;
+    a.video = video;
+    a.data = null;
+    a.loading = true;
+    const body = $("#ai-body");
+    if (!body) return;
+    body.innerHTML = `<div class="comments-loading">正在生成 AI 总结…</div>`;
+    openSidePanel(video, "ai");
+    root()?.classList.add("is-comments");
+    const gen = a.gen, vid = video.id;
+    try {
+      const data = await api(`/api/ai-summary?id=${encodeURIComponent(vid)}`);
+      if (gen !== a.gen || state.ai.video?.id !== vid) return;
+      a.data = data; a.loading = false;
+      body.innerHTML = renderSummaryHtml(data);
+    } catch (e) {
+      if (gen !== a.gen || state.ai.video?.id !== vid) return;
+      a.loading = false;
+      body.innerHTML = `<div class="empty" style="margin:40px auto 0"><span class="empty-icon">${ICON("sparkle")}</span><h2>AI 总结暂时无法生成</h2><p>${escapeHtml(e && e.message || "请稍后再试")}</p></div>`;
+    }
+  }
+
+  function closeAISummary() {
+    const a = state.ai;
+    a.gen = (a.gen || 0) + 1;
+    a.video = null;
+    a.loading = false;
+  }
+
+  function cleanMd(s) {
+    return String(s || "")
+      .replace(/\*\*([^*]+)\*\*/g, "$1")
+      .replace(/__([^_]+)__/g, "$1")
+      .replace(/`([^`]+)`/g, "$1")
+      .replace(/^#{1,6}\s*/gm, "")
+      .trim();
+  }
+
+  function renderSummaryHtml(data) {
+    if (!data) return "";
+    if (data.chapters && data.chapters.length) {
+      const lead = data.intro ? `<p class="ai-lead">${escapeHtml(cleanMd(data.intro))}</p>` : "";
+      const items = data.chapters.map((c) => `
+        <div class="ai-chapter">
+          <div class="ai-chapter-head">${c.ts ? `<span class="ai-ts">${escapeHtml(c.ts)}</span>` : ""}${c.title ? `<span class="ai-ctitle">${escapeHtml(cleanMd(c.title))}</span>` : ""}</div>
+          <p class="ai-ctext">${escapeHtml(cleanMd(c.text))}</p>
+        </div>`).join("");
+      const outro = data.outro ? `<p class="ai-outro">${escapeHtml(cleanMd(data.outro))}</p>` : "";
+      return `<div class="ai-summary">${lead}${items}${outro}</div>`;
+    }
+    const text = String(data.text || "").trim();
+    if (!text) return `<div class="empty" style="margin:40px auto 0"><span class="empty-icon">${ICON("sparkle")}</span><h2>暂无 AI 总结</h2><p>这条视频可能没有可总结的对话内容。</p></div>`;
+    const html = text.split(/\n{2,}/).map((p) => {
+      const s = p.trim();
+      if (!s) return "";
+      if (/^[•·\-\*]\s+/.test(s)) return `<p class="ai-li">${escapeHtml(cleanMd(s.replace(/^[•·\-\*]\s+/, "")))}</p>`;
+      return `<p class="ai-p">${escapeHtml(cleanMd(s))}</p>`;
+    }).join("");
+    return `<div class="ai-summary">${html}</div>`;
   }
 
   /* ---------------- 发送评论 / 回复 ---------------- */
@@ -3986,7 +4200,7 @@
 
   function syncSettingSelect(id) {
     const f = FEATURES && FEATURES.byId ? FEATURES.byId(id) : null;
-    if (!f) return;
+    if (!f || !f.options) return;
     const value = state.settings[id];
     const current = f.options.find((o) => o.value === value) || f.options[0];
     const box = $(`[data-setting-select-root="${id}"]`);
@@ -4070,6 +4284,7 @@
     if (!r) return;
     r.classList.toggle("is-lite", !!state.settings.liteMode);
     r.classList.toggle("is-glow", state.settings.feedGlow !== false && !state.settings.liteMode);
+    r.classList.toggle("no-dm-input", state.settings.danmakuInput === false);
     applyTheme();
   }
 
@@ -4122,7 +4337,16 @@
       });
     }
     if (id === "endMode") applyEndMode(state.settings.endMode, { silent: true });
-    if (id === "videoFit") slides.forEach((s) => applySmartFraming(s, s._video, s.querySelector("video")));
+    if (id === "videoFit") {
+      const labels = { contain: "完整", cover: "裁切", smart: "自动" };
+      const label = labels[state.settings.videoFit] || "自动";
+      slides.forEach((s) => {
+        applySmartFraming(s, s._video, s.querySelector("video"));
+        const b = s.querySelector('[data-open="fit"]');
+        if (b) b.textContent = label;
+        s.querySelectorAll("[data-fit]").forEach((o) => o.classList.toggle("is-on", o.dataset.fit === state.settings.videoFit));
+      });
+    }
     if (id === "hideLiveGift") pushLivePrefs();
     if (id === "danmaku" || id === "danmakuSpeed" || id === "danmakuOpacity" || id === "danmakuFont" || id === "danmakuArea" || id === "danmakuSmart") {
       if (id === "danmaku" && !state.settings.danmaku) {
@@ -4781,6 +5005,28 @@
       if (btn) btn.disabled = false;
     }
   }
+  // 视频底部居中的弹幕输入：点/回车直接发送，不再弹窗
+  async function sendInlineDanmaku(slide, v) {
+    if (!v || v.live || v.kind === "images") return;
+    const input = slide && slide.querySelector("[data-dm-input]");
+    if (!state.loggedIn) { toast("登录后才能发弹幕", "error"); input?.focus(); return; }
+    const text = (input && input.value ? input.value : "").trim();
+    if (!text) { input?.focus(); return; }
+    const video = slide.querySelector("video");
+    const ms = Math.round((video ? video.currentTime : 0) * 1000);
+    input.disabled = true;
+    try {
+      await nativePost(DGX.PATHS.danmakuPost(v.id, ms, text, (state.me && state.me.liveUid) || ""), {});
+      input.value = "";
+      toast("弹幕已发送");
+    } catch (e) {
+      const needLogin = e.code === "NEED_LOGIN" || e.code === "5" || e.code === 403;
+      toast(needLogin ? "登录后才能发弹幕" : e.message || "发送失败，请稍后重试", "error");
+    } finally {
+      input.disabled = false;
+      input?.focus();
+    }
+  }
   function saveDanmakuBlockFromInput() {
     const raw = ($("#dm-block-input") && $("#dm-block-input").value) || "";
     const words = saveDanmakuBlockWords(raw.split(/[,，\s]+/).map((s) => s.trim()).filter(Boolean));
@@ -5386,7 +5632,7 @@
         revertIfNeeded();
         return;
       }
-      openFeed(rec.list, 0, "recommend", "discover");
+      openFeed(rec.list, 0, "recommend", "discover", { quiet: true });
       markNav("recommend");
       fillRecommend();
     } catch (err) {
@@ -5448,7 +5694,7 @@
       if (sView) { applySearchView(sView.dataset.searchView); return; }
 
       const sq = e.target.closest("[data-suggest-q]");
-      if (sq) { closeComments(); runSearch(sq.dataset.suggestQ || ""); return; }
+      if (sq) { closeSidePanel(); runSearch(sq.dataset.suggestQ || ""); return; }
 
       const filterPop = $("#search-filter-pop");
       if (filterPop && !filterPop.classList.contains("is-hidden") && !e.target.closest("#search-filter")) {
@@ -5688,16 +5934,8 @@
           updateSetting("danmaku", !state.settings.danmaku);
           return;
         }
-        if (act === "danmaku-send") {
-          openDanmakuCompose(slide, v);
-          return;
-        }
-        if (act === "audio-only") {
-          const stage = slide.querySelector(".feed-stage");
-          if (!stage) return;
-          const on = stage.classList.toggle("is-audio-only");
-          actEl.classList.toggle("is-on", on);
-          toast(on ? "音频模式：仅保留声音" : "已恢复画面");
+        if (act === "dm-send-inline") {
+          sendInlineDanmaku(slide, v);
           return;
         }
         if (act === "like") {
@@ -5711,16 +5949,9 @@
         if (act === "prev-video") { goRelative(-1); return; }
         if (act === "next-video") { goRelative(1); return; }
         if (act === "bare") { toggleBare(); return; }
-        if (act === "copy-desc") {
-          const selected = selectedText().trim();
-          const text = selected || v.desc || "";
-          if (!text) { toast("这条视频没有简介"); return; }
-          try { await navigator.clipboard.writeText(text); toast(selected ? "已复制选中的文字" : "简介已复制"); }
-          catch { toast(text); }
-          return;
-        }
         if (act === "comment") { openComments(v); return; }
         if (act === "share") { openShare(v); return; }
+        if (act === "ai-summary") { openAISummary(v); return; }
         if (act === "search-tag" || act === "search-music" || act === "search-mix") {
           const q = (actEl.dataset.q || "").trim();
           if (q) { closeMenus(slide); runSearch(q); }
@@ -5808,9 +6039,13 @@
       if (rOpt) { applyRate(Number(rOpt.dataset.rate)); return; }
       const eOpt = e.target.closest("[data-end]");
       if (eOpt) { applyEndMode(eOpt.dataset.end); return; }
+      const fOpt = e.target.closest("[data-fit]");
+      if (fOpt) { updateSetting("videoFit", fOpt.dataset.fit); closeMenus(slide); return; }
 
       // 控制条空白/滑杆点击不触发播放切换
       if (e.target.closest(".feed-controls")) return;
+      // 发弹幕输入框区域不触发播放切换
+      if (e.target.closest(".feed-dm-bar")) return;
 
       // 直播卡片没有本地播放器，空白点击只收起菜单
       if (v && v.live) { closeMenus(slide); return; }
@@ -5836,6 +6071,15 @@
         revokeDislike(undoBar.dataset.id || "");
       });
     }
+
+    $("#feed-scroll").addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      const inp = e.target.closest("[data-dm-input]");
+      if (!inp) return;
+      e.preventDefault();
+      const slide = inp.closest(".feed-item");
+      if (slide) sendInlineDanmaku(slide, slide._video);
+    });
 
     $("#feed-scroll").addEventListener("timeupdate", (e) => {
       if (e.target.tagName !== "VIDEO") return;
@@ -6058,8 +6302,12 @@
       $$("[data-act='fullscreen']").forEach((b) => { b.innerHTML = ICON(icon); });
     });
 
-    // 评论
-    $("#comments-close").addEventListener("click", closeComments);
+    // 统一侧栏：关闭 + 标签页切换
+    $("#side-close")?.addEventListener("click", closeSidePanel);
+    $(".side-tabs")?.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-side-tab]");
+      if (b) switchSideTab(b.dataset.sideTab);
+    });
     const cTools = $("#comments-tools");
     if (cTools) {
       cTools.addEventListener("click", (e) => {
@@ -6070,9 +6318,32 @@
         renderCommentList();
       });
     }
-    $("#desc-close").addEventListener("click", closeDescription);
-    $("#desc-copy-selection").addEventListener("click", () => copyDescription(true));
-    $("#desc-copy-all").addEventListener("click", () => copyDescription(false));
+    $("#desc-ai")?.addEventListener("click", () => {
+      const v = state.desc.video || state.side.video;
+      if (v) openAISummary(v);
+    });
+    const worksBody = $("#works-body");
+    if (worksBody) {
+      worksBody.addEventListener("click", (e) => {
+        const more = e.target.closest("[data-works-more]");
+        if (more) { more.remove(); loadWorks(state.works.gen); return; }
+        const item = e.target.closest("[data-work-index]");
+        if (item) {
+          const i = Number(item.dataset.workIndex);
+          const list = state.works.list.slice();
+          if (!list.length) return;
+          // 记住进入前的视频流，返回时回到这里（而不是掉回精选页）
+          const snap = state.worksOrigin || {
+            list: currentFeed.slice(),
+            index: Math.max(0, activeIndex),
+            mode: state.feed.mode,
+            returnView: state.feedReturn,
+          };
+          openFeed(list, i, "discover", state.feedReturn);
+          state.worksOrigin = snap;
+        }
+      });
+    }
     $("#comments-body").addEventListener("click", (e) => {
       const mn = e.target.closest(".comment-mention");
       if (mn) { e.stopPropagation(); openMentionTarget(mn); return; }
@@ -6260,8 +6531,7 @@
       if (e.key === "Escape") {
         if (document.fullscreenElement) return; // 浏览器自行退出全屏
         if (root().classList.contains("is-bare")) { toggleBare(false); return; }
-        if ($("#desc-drawer").classList.contains("is-open")) return closeDescription();
-        if ($("#comments").classList.contains("is-open")) return closeComments();
+        if ($("#side-panel")?.classList.contains("is-open")) return closeSidePanel();
         const openLayer = $$(".modal-layer").find((l) => !l.classList.contains("is-hidden"));
         if (openLayer) return openLayer.classList.add("is-hidden");
         if (state.view === "profile" && isAuthorProfile()) { closeAuthorProfile(); return; }
