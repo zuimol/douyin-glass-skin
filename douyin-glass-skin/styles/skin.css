@@ -2801,7 +2801,7 @@ button.feed-music { background: none; border: 0; padding: 0; font: inherit; text
   border: 0;
   background: none;
   font: inherit;
-  color: #2dd4bf;
+  color: var(--dg-primary);
   cursor: pointer;
 }
 .comment-mention:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -2820,7 +2820,7 @@ button.feed-music { background: none; border: 0; padding: 0; font: inherit; text
   padding: 0;
   border: 0;
   background: none;
-  color: #2dd4bf;
+  color: var(--dg-primary);
   font-size: inherit;
 }
 .comment-suggest-link:hover { text-decoration: underline; text-underline-offset: 3px; }

@@ -1026,7 +1026,12 @@
 
   function renderGrid({ append = false } = {}) {
     const grid = $("#grid");
-    const list = filteredList();
+    let list = filteredList();
+    // 精选网格按 5 列对齐：还有后续内容时只渲染 5 的整数倍，避免底部出现半排
+    if (!state.search.active && state.feed.hasMore && list.length % 5 !== 0) {
+      const cap = Math.floor(list.length / 5) * 5;
+      if (cap >= 5) list = list.slice(0, cap);
+    }
     grid.setAttribute("aria-busy", "false");
     if (!list.length) {
       const login = state.search.active && state.search.needLogin;
@@ -2661,9 +2666,9 @@
     });
   }
 
-  // 距离末尾还剩几条时静默预取下一批，避免滑到最后一条才开始请求造成停顿
+  // 距离末尾还剩若干条时静默预取下一批，形成连续预加载（滑动窗口），避免滑到最后一条才请求
   function prefetchFeedAhead(index) {
-    if (!slides.length || index < slides.length - 3) return;
+    if (!slides.length || index < slides.length - 6) return;
     if (state.feed.mode === "recommend") {
       const s = state.recommend;
       // 接口刚失败过就先等 30 秒，避免连续重试持续触发风控
@@ -2672,6 +2677,9 @@
     } else if (state.feed.mode === "following") {
       const s = state.following;
       if (!s.loading && s.hasMore) loadMoreFollowing({ silent: true });
+    } else if (state.feed.mode === "discover") {
+      // 从精选点进的流也能持续追加：剩余不多时静默拉取下一组精选并接在流尾部
+      if (!state.feed.loading && state.feed.hasMore) loadMoreDiscoverFeed({ silent: true });
     }
   }
 
@@ -2698,6 +2706,7 @@
         let pending = null;
         if (state.feed.mode === "recommend") pending = loadMoreRecommend();
         else if (state.feed.mode === "following") pending = loadMoreFollowing();
+        else if (state.feed.mode === "discover") pending = loadMoreDiscoverFeed({ silent: true });
         else { toast("已经是最后一条了"); return; }
         // 已经滑到末尾但下一批还没回来：等它加载完成后自动继续翻页
         if (pending && pending.then) {
@@ -2767,6 +2776,19 @@
       if (!silent) toast(e.code === "BAD_JSON" || e.code === "EMPTY" ? "推荐接口返回异常，请稍后重试" : e.message, "error");
     } finally {
       if (gen === state.recommend.gen) state.recommend.loading = false;
+    }
+  }
+
+  // 精选来源的沉浸流：滚到接近尾部时静默拉下一页精选并接在流尾，形成连续预加载
+  async function loadMoreDiscoverFeed({ silent = true } = {}) {
+    if (state.feed.mode !== "discover") return;
+    if (state.feed.loading || !state.feed.hasMore) return;
+    const before = state.feed.list.length;
+    await loadFeed({});
+    const added = state.feed.list.slice(before);
+    if (added && added.length) {
+      appendFeedItems(added);
+      if (!silent) toast("已加载更多");
     }
   }
 

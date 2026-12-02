@@ -5,7 +5,7 @@
 
 <p>
   <img alt="Manifest V3" src="https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white" />
-  <img alt="version" src="https://img.shields.io/badge/version-5.18.2-2ea44f" />
+  <img alt="version" src="https://img.shields.io/badge/version-5.18.3-2ea44f" />
   <img alt="platform" src="https://img.shields.io/badge/Chrome%20%2F%20Edge-120%2B-0f9d58" />
   <img alt="no build" src="https://img.shields.io/badge/install-load%20unpacked-6f42c1" />
 </p>
@@ -24,8 +24,8 @@
 ## 功能一览
 
 ### 浏览
-- 精选频道网格，无限滚动、标签筛选；宽屏统一 5 列均分（无首图放大），卡片逐张淡入。
-- 推荐 / 关注沉浸流，整页上下切换。
+- 精选频道网格，无限滚动、标签筛选；宽屏统一 5 列均分（无首图放大），加载按 5 的整数倍对齐（不留半排），卡片逐张淡入。
+- 推荐 / 关注沉浸流，整页上下切换；剩余约 6 条时静默预取下一批并接在流尾（含从精选点进的流），连续预加载不断档。
 - 搜索、用户搜索、话题 / 频道筛选。
 - 搜索分栏（综合 / 视频 / 用户 / 直播）、多列 / 单列切换、排序（综合 / 最新）与发布时间（不限 / 一天 / 一周 / 半年）筛选。
 
