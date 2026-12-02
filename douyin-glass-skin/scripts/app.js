@@ -424,6 +424,27 @@
       const payload = await nativeJson(DGX.PATHS.detail(id));
       return { video: payload.aweme_detail ? DGX.toVideo(payload.aweme_detail) : null };
     }
+    if (p === "/api/suggest-words") {
+      const id = u.searchParams.get("id");
+      const label = "大家都在搜：";
+      if (!id) return { list: [], label };
+      let words = [];
+      try {
+        const payload = await nativeJson(DGX.PATHS.suggestWords(id));
+        for (const g of (payload.data || [])) for (const w of (g.words || [])) if (w && w.word) words.push(String(w.word));
+      } catch (e) {}
+      if (!words.length) {
+        // 兜底：详情接口里的 suggest_words 字段（JSON 字符串）
+        try {
+          const d = await nativeJson(DGX.PATHS.detail(id));
+          let sw = d && d.aweme_detail && d.aweme_detail.suggest_words;
+          if (typeof sw === "string") { try { sw = JSON.parse(sw); } catch (e2) {} }
+          for (const g of ((sw && sw.suggest_words) || [])) for (const w of (g.words || [])) if (w && w.word) words.push(String(w.word));
+        } catch (e) {}
+      }
+      words = [...new Set(words.filter(Boolean))].slice(0, 4);
+      return { list: words, label };
+    }
     if (p === "/api/comments") {
       const id = u.searchParams.get("id");
       const cursor = Number(u.searchParams.get("cursor") || 0);
@@ -856,7 +877,7 @@
       }
       // 新拿到的历史条目要立刻作用到当前精选网格（首屏常常先渲染、后同步）
       const added = Math.max(0, state.history.ids.size - before);
-      if (added && state.view === "discover" && !state.search.active) renderGrid();
+      if (added && state.view === "discover" && !state.search.active) pruneWatchedFromGrid();
       return added;
     })();
     return historyTask;
@@ -1003,7 +1024,7 @@
     $("#grid").innerHTML = skeletonMarkup(n);
   }
 
-  function renderGrid() {
+  function renderGrid({ append = false } = {}) {
     const grid = $("#grid");
     const list = filteredList();
     grid.setAttribute("aria-busy", "false");
@@ -1017,10 +1038,33 @@
       </div>`;
       return;
     }
-    const hero = !state.search.active && state.tag === "all";
-    grid.innerHTML = list.map((v, i) => cardHtml(v, i, hero && i === 0)).join("");
+    if (append) {
+      // 只追加新卡片，不重建已有 DOM，避免整页重放入场动画造成闪烁
+      const exist = new Set([...grid.querySelectorAll(".card")].map((c) => c.dataset.id));
+      const fresh = list.filter((v) => !exist.has(v.id));
+      if (fresh.length) {
+        const start = grid.querySelectorAll(".card").length;
+        const frag = document.createElement("div");
+        frag.innerHTML = fresh.map((v, i) => cardHtml(v, start + i)).join("");
+        [...frag.children].forEach((n) => n.classList.add("is-appended"));
+        [...frag.children].forEach((n) => grid.appendChild(n));
+        fadeInCardImages(grid);
+      }
+      renderHeadMeta(list);
+      return;
+    }
+    grid.innerHTML = list.map((v, i) => cardHtml(v, i, false)).join("");
     fadeInCardImages(grid);
     renderHeadMeta(list);
+  }
+
+  // 观看历史异步补齐后：只移除已看过的卡片，不整表重绘，避免闪烁
+  function pruneWatchedFromGrid() {
+    const grid = $("#grid");
+    if (!grid) return;
+    let changed = false;
+    [...grid.querySelectorAll(".card")].forEach((c) => { if (hasWatched(c.dataset.id)) { c.remove(); changed = true; } });
+    if (changed) renderHeadMeta(filteredList());
   }
 
   // 封面模糊占位 -> 图片加载完成后淡入，避免大图空窗
@@ -1103,7 +1147,7 @@
       state.feed.page = page;
       state.feed.hasMore = d.hasMore && fresh.length > 0;
       renderPills();
-      renderGrid();
+      renderGrid({ append: !reset && state.feed.list.length > fresh.length });
     } catch (e) {
       toast(e.message, "error");
       if (reset) {
@@ -2402,7 +2446,11 @@
         video.addEventListener("error", () => {
           const next = (slide._qualityIndex || 0) + 1;
           if (v.quality && next < v.quality.length) switchQuality(slide, next, { silent: true });
-          else refreshVideoSource(slide);
+          else {
+            refreshVideoSource(slide).then((ok) => {
+              if (!ok) autoSkipBrokenSlide(slide, Number(slide.dataset.index), "error");
+            });
+          }
         });
       }
     }
@@ -2450,6 +2498,53 @@
     stage.classList.toggle("is-landscape", fit === "smart" && landscape);
   }
 
+  // 自动跳过无法播放的视频：命中错误 / 长时间无画面时滚到下一条，避免卡死当前一条
+  function watchPlaybackHealth(slide, index) {
+    if (!slide) return;
+    clearInterval(slide._healthTimer);
+    clearTimeout(slide._healthDeadline);
+    const v = slide._video || {};
+    if (v.live || v.kind === "images") return;
+    let lastAdvance = Date.now();
+    let lastTime = 0;
+    const bail = (reason) => {
+      clearInterval(slide._healthTimer); slide._healthTimer = 0;
+      clearTimeout(slide._healthDeadline); slide._healthDeadline = 0;
+      autoSkipBrokenSlide(slide, index, reason);
+    };
+    // 12 秒内没有出现任何可播放帧 / 进度，判定这条坏了
+    slide._healthDeadline = setTimeout(() => {
+      if (activeIndex !== index) return;
+      const vid = slide.querySelector("video");
+      const progressed = vid && !vid.paused && (vid.currentTime > 0.3 || vid.readyState >= 2);
+      if (!progressed) bail("timeout");
+    }, 12000);
+    slide._healthTimer = setInterval(() => {
+      if (activeIndex !== index) { clearInterval(slide._healthTimer); slide._healthTimer = 0; return; }
+      const vid = slide.querySelector("video");
+      if (!vid) return;
+      if (vid.error) { bail("error"); return; }
+      if (!vid.paused && vid.currentTime !== lastTime) { lastTime = vid.currentTime; lastAdvance = Date.now(); }
+      // 正在播却画面长时间不前进（readyState 卡住）也算坏
+      if (!vid.paused && vid.readyState < 2 && Date.now() - lastAdvance > 12000) bail("stuck");
+    }, 1500);
+  }
+  function autoSkipBrokenSlide(slide, index, reason) {
+    if (slide._autoSkipped) return;
+    slide._autoSkipped = true;
+    if (activeIndex !== index || state.view !== "feed") return;
+    if (reason === "error") {
+      // 先尝试刷新一次播放地址（可能是地址过期），刷新成功后不跳
+      refreshVideoSource(slide).then((ok) => {
+        if (ok) { slide._autoSkipped = false; return; }
+        if (activeIndex === index) { toast("该视频无法播放，已跳到下一条"); goRelative(1); }
+      });
+      return;
+    }
+    toast("该视频加载超时，已跳到下一条");
+    goRelative(1);
+  }
+
   function activateSlide(index) {
     if (index === activeIndex) return;
     activeIndex = index;
@@ -2468,6 +2563,8 @@
       const vid = s.querySelector("video");
       if (vid && !vid.paused) vid.pause();
       clearEndNext(s);
+      clearInterval(s._healthTimer); s._healthTimer = 0;
+      clearTimeout(s._healthDeadline); s._healthDeadline = 0;
       stopLiveSlide(s);
       stopDanmaku(s);
       s.querySelector(".feed-stage")?.classList.remove("is-entered");
@@ -2545,6 +2642,7 @@
       openComments(v);
     }
     syncFeedBack();
+    watchPlaybackHealth(slide, index);
   }
 
   // 释放距离当前位置较远的视频，避免多枚 video 同时占用解码器和网络
@@ -3220,34 +3318,21 @@
     body.innerHTML = items.map((x) => commentHtml(x)).join("") + more;
   }
 
-  // 评论区上方「你可能想搜」：给出整句 / 整词形态的搜索建议（不是标签）
-  function suggestPhrases(v) {
-    const out = [];
-    const desc = String((v && v.desc) || "");
-    const clean = desc
-      .replace(/#[^\s#]+/g, " ")
-      .replace(/@[^\s@]+/g, " ")
-      .replace(/[，。,.!！?？、;；:：|/\\\n\r\t]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (clean.length >= 2) {
-      const cut = clean.slice(0, 18).replace(/[的地得]$/, "").trim();
-      if (cut.length >= 2) out.push(cut);
-    }
-    for (const t of ((v && v.tags) || [])) {
-      const s = String(t || "").replace(/^#/, "").trim();
-      if (s && s.length >= 2 && !out.includes(s)) out.push(s);
-      if (out.length >= 3) break;
-    }
-    return out.slice(0, 3);
-  }
-  function renderCommentSuggest(v) {
+  // 评论区上方「大家都在搜」：调用原站 suggest_words 接口取真实搜索词（非本地猜测）
+  async function renderCommentSuggest(v) {
     const box = $("#comments-suggest");
     if (!box) return;
-    const phrases = suggestPhrases(v);
-    if (!phrases.length) { box.classList.add("is-hidden"); box.innerHTML = ""; return; }
-    box.innerHTML = `<span class="label">你可能想搜：</span>` +
-      phrases.map((p) => `<button type="button" class="comment-suggest-link" data-suggest-q="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join("");
+    box.classList.add("is-hidden"); box.innerHTML = "";
+    if (!v || !v.id || v.live || v.kind === "images") return;
+    const vid = v.id;
+    let data;
+    try { data = await api(`/api/suggest-words?id=${encodeURIComponent(vid)}`); } catch (e) { return; }
+    if (!state.comments.video || state.comments.video.id !== vid) return; // 已切到别的视频，丢弃旧结果
+    const words = (data && data.list) || [];
+    if (!words.length) return;
+    const label = (data && data.label) || "大家都在搜：";
+    box.innerHTML = `<span class="label">${escapeHtml(label)}</span>` +
+      words.map((p) => `<button type="button" class="comment-suggest-link" data-suggest-q="${escapeHtml(p)}">${escapeHtml(p)}</button>`).join("");
     box.classList.remove("is-hidden");
   }
 
@@ -3641,6 +3726,7 @@
       catch (e) { qr.innerHTML = "二维码生成失败"; qr.classList.add("is-empty"); }
     }
     openModal("share-modal");
+    loadShareFriends(video.id || (String(url).match(/video\/(\d+)/) || [])[1] || "");
   }
   async function copyShareUrl() {
     const inp = $("#share-url");
@@ -3658,6 +3744,119 @@
     }
     try { await navigator.clipboard.writeText(url); toast("已复制链接，可粘贴给好友或群聊"); }
     catch { toast(url); }
+  }
+
+  /* ---- 直接分享给好友：隐藏同源 iframe 加载原生视频页，由站点自身代码补签名并发送 ---- */
+  const shareNative = { frame: null, awemeId: null, doc: null, poll: 0, muteTimer: 0 };
+  const SELF_UID = "99957325430";
+
+  function clearShareNative() {
+    if (shareNative.poll) { clearInterval(shareNative.poll); shareNative.poll = 0; }
+    if (shareNative.muteTimer) { clearInterval(shareNative.muteTimer); shareNative.muteTimer = 0; }
+    if (shareNative.frame) { try { shareNative.frame.remove(); } catch (e) {} }
+    shareNative.frame = null; shareNative.doc = null; shareNative.awemeId = null;
+  }
+
+  const muteFrameVideo = (doc) => {
+    try { doc.querySelectorAll("video").forEach((v) => { try { v.muted = true; } catch (e) {} try { v.pause(); } catch (e) {} }); } catch (e) {}
+  };
+
+  function setShareFriendsState(text) {
+    const box = $("#share-friends-list");
+    if (box) box.innerHTML = `<div class="share-friends-empty">${escapeHtml(text || "")}</div>`;
+  }
+
+  function renderShareFriends(items) {
+    const box = $("#share-friends-list");
+    if (!box) return;
+    if (!items || !items.length) { setShareFriendsState("暂无可分享的好友"); return; }
+    box.innerHTML = items.map((it) => {
+      const av = it.avatar
+        ? `<img class="share-friend-av" referrerpolicy="no-referrer" src="${escapeHtml(it.avatar)}" alt="" loading="lazy">`
+        : `<span class="share-friend-av placeholder"></span>`;
+      return `<button type="button" class="share-friend" data-share-uid="${escapeHtml(it.uid)}">${av}<span class="share-friend-name" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</span><span class="share-friend-state"></span></button>`;
+    }).join("");
+  }
+
+  function loadShareFriends(awemeId) {
+    if (!awemeId) { setShareFriendsState("无法获取视频信息"); return; }
+    if (shareNative.awemeId === awemeId && shareNative.frame) {
+      if (!$("#share-friends-list")?.querySelector("[data-share-uid]")) startScrapeFriends(awemeId);
+      return;
+    }
+    clearShareNative();
+    setShareFriendsState("正在加载好友…");
+    const frame = document.createElement("iframe");
+    frame.setAttribute("aria-hidden", "true");
+    frame.tabIndex = -1;
+    frame.style.cssText = "position:fixed;left:-10000px;top:0;width:400px;height:860px;border:0;opacity:0;pointer-events:none;visibility:visible;z-index:-1;";
+    frame.src = `https://www.douyin.com/video/${encodeURIComponent(awemeId)}`;
+    shareNative.frame = frame; shareNative.awemeId = awemeId;
+    (document.body || document.documentElement).appendChild(frame);
+    shareNative.muteTimer = setInterval(() => { try { muteFrameVideo(frame.contentDocument); } catch (e) {} }, 800);
+    frame.addEventListener("load", () => { startScrapeFriends(awemeId); });
+  }
+
+  function startScrapeFriends(awemeId) {
+    if (shareNative.poll) clearInterval(shareNative.poll);
+    let ticks = 0, shareClicked = false;
+    shareNative.poll = setInterval(() => {
+      ticks++;
+      let doc = null;
+      try { doc = shareNative.frame && shareNative.frame.contentDocument; } catch (e) { doc = null; }
+      if (!doc) { if (ticks > 100) { clearInterval(shareNative.poll); shareNative.poll = 0; setShareFriendsState("加载超时，请重试"); } return; }
+      muteFrameVideo(doc);
+      if (ticks > 100) { clearInterval(shareNative.poll); shareNative.poll = 0; setShareFriendsState("未能加载好友列表"); return; }
+      if (!shareClicked) {
+        const btn = doc.querySelector('[data-e2e="video-player-share"]');
+        if (btn) {
+          try { btn.dispatchEvent(new doc.defaultView.MouseEvent("click", { bubbles: true, cancelable: true, view: doc.defaultView })); }
+          catch (e) { try { btn.click(); } catch (e2) {} }
+          shareClicked = true;
+        }
+        return;
+      }
+      const scope = doc.querySelector("#video-share-container") || doc;
+      const nodes = [...scope.querySelectorAll("[data-userid]")];
+      const items = [], seen = new Set();
+      for (const el of nodes) {
+        const uid = el.getAttribute("data-userid");
+        if (!uid || seen.has(uid) || uid === SELF_UID) continue;
+        const label = (el.textContent || "").trim();
+        if (!/分享|发送/.test(label)) continue;
+        const row = el.parentElement;
+        let name = "", avatar = "";
+        if (row) {
+          const span = row.querySelector("span");
+          name = (span ? span.textContent : row.textContent || "").replace(/分享|发送/g, "").trim();
+          const img = row.querySelector("img");
+          avatar = img ? (img.getAttribute("src") || "") : "";
+        }
+        if (!name) name = "好友";
+        seen.add(uid); items.push({ uid, name, avatar });
+      }
+      if (items.length) {
+        clearInterval(shareNative.poll); shareNative.poll = 0;
+        renderShareFriends(items);
+      }
+    }, 500);
+  }
+
+  async function sendToShareFriend(uid, btn) {
+    if (btn) { btn.classList.add("is-sending"); }
+    const doc = (() => { try { return shareNative.frame && shareNative.frame.contentDocument; } catch (e) { return null; } })();
+    if (!doc) { if (btn) btn.classList.remove("is-sending"); toast("分享面板不可用，请重试", "error"); return; }
+    const target = doc.querySelector(`[data-userid="${String(uid).replace(/["\\]/g, "\\$&")}"]`);
+    if (!target) { if (btn) btn.classList.remove("is-sending"); toast("该好友已不在列表中", "error"); return; }
+    const label = (target.textContent || "").trim();
+    if (label && !/分享/.test(label)) { if (btn) { btn.classList.remove("is-sending"); btn.classList.add("is-sent"); } return; }
+    try { target.dispatchEvent(new doc.defaultView.MouseEvent("click", { bubbles: true, cancelable: true, view: doc.defaultView })); }
+    catch (e) { try { target.click(); } catch (e2) { if (btn) btn.classList.remove("is-sending"); toast("发送失败", "error"); return; } }
+    await new Promise((r) => setTimeout(r, 1400));
+    let ok = true;
+    try { const txt = doc.body ? doc.body.textContent || "" : ""; if (/分享失败|发送失败|操作频繁|不能分享/.test(txt)) ok = false; } catch (e) {}
+    if (btn) { btn.classList.remove("is-sending"); if (ok) btn.classList.add("is-sent"); }
+    toast(ok ? "已发送给好友" : "发送失败，请稍后重试", ok ? "" : "error");
   }
 
   // 生成一张可保存的分享图：封面 + 标题 + 作者 + 视频二维码
@@ -5919,16 +6118,22 @@
     // 弹层关闭
     $$("[data-close]").forEach((b) => b.addEventListener("click", () => {
       closeModal(b.dataset.close);
+      if (b.dataset.close === "share-modal") clearShareNative();
     }));
     $$(".modal-layer").forEach((layer) => {
-      layer.addEventListener("click", (e) => { if (e.target === layer) layer.classList.add("is-hidden"); });
+      layer.addEventListener("click", (e) => { if (e.target === layer) { layer.classList.add("is-hidden"); if (layer.id === "share-modal") clearShareNative(); } });
     });
 
     // 分享面板
     $("#share-copy").addEventListener("click", copyShareUrl);
-    $("#share-system").addEventListener("click", systemShare);
     const sharePoster = $("#share-poster");
     if (sharePoster) sharePoster.addEventListener("click", generateSharePoster);
+    const shareFriendsList = $("#share-friends-list");
+    if (shareFriendsList) shareFriendsList.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-share-uid]");
+      if (!btn || btn.classList.contains("is-sending") || btn.classList.contains("is-sent")) return;
+      sendToShareFriend(btn.dataset.shareUid, btn);
+    });
 
     $("#mini-player").addEventListener("click", (e) => {
       const act = e.target.closest("[data-mini]")?.dataset.mini;

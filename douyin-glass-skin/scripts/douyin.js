@@ -33,6 +33,10 @@
     recommend: (page) => `/aweme/v1/web/tab/feed/?count=18&refresh_index=${page}&tag_id=0&${BASE}`,
     discover: (page) => `/aweme/v1/web/channel/feed/?count=20&tag_id=0&refresh_index=${page}&${BASE}`,
     detail: (id) => `/aweme/v1/web/aweme/detail/?aweme_id=${encodeURIComponent(id)}&${BASE}`,
+    // 评论区顶部「大家都在搜」：原站专用接口，business_id=30069，返回 data[].words[].word
+    suggestWords: (id) =>
+      `/aweme/v1/web/api/suggest_words/?business_id=30069&rsp_source=inbox&from_group_id=${encodeURIComponent(id)}` +
+      `&penetrate_params=${encodeURIComponent('{"pre_query_ids":""}')}&${BASE}`,
     comments: (id, cursor) =>
       `/aweme/v1/web/comment/list/?aweme_id=${encodeURIComponent(id)}&cursor=${cursor}&count=20&item_type=0&${BASE}`,
     replies: (id, cid, cursor) =>
